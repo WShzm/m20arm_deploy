@@ -41,6 +41,7 @@ private:
             case RobotMotionState::Reset:
             case RobotMotionState::JointDamping:
             case RobotMotionState::ChunkControl:
+            case RobotMotionState::SkillBridge:
                 usr_cmd_->target_mode = static_cast<uint8_t>(mode);
                 std::cout << "[DDS] target_mode=" << int(usr_cmd_->target_mode) << std::endl;
                 break;

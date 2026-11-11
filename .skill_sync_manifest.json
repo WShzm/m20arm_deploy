@@ -1,0 +1,9 @@
+{
+  "skill_stack/perception.cpp": "520540e5f2ecbc9ea02e58e7d2976e4f4028a340ee11a628e3e617735ae32d30",
+  "skill_stack/motion_control_worker.cpp": "5b338312bf88865f3c0d6f5207b9eceb905f6b32f3a40e57538f21f45cb44652",
+  "skill_stack/skill_executor.cpp": "e15e709cfc8974aac8be0df254ad40e430d7c57e8f66a0a743e3e54aca9a6773",
+  "skill_stack/skill_types.h": "98e3e0e6f96316f581a0ed65c1fcdec157f49f108981020a27d9627704f08d93",
+  "skill_stack/skill_executor.h": "d938bdfc4d62d3c900bed4690c3fa566a43e47447b5bdb1a4189104d73ead00f",
+  "model/CM1/urdf/CM1_with_gripper.urdf": "7056cd25ed0933ce8b05edab188f731f89b2e7bcf6fe34c7b7d169060773af86",
+  "config/wrist_cam_tf.json": "feaaa7af63f17ae9e413f523968767ed283d6c4c4107253603d111d50d14e2e3"
+}

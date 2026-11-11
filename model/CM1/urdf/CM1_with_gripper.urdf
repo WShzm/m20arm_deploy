@@ -1,0 +1,273 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="CM1_with_gripper">
+  <!-- Arm from CM1_no_gripper/urdf/CM1.urdf; gripper from gripper/urdf/gripper.urdf. -->
+  <link name="base_link">
+    <inertial>
+      <origin xyz="-0.000559 -3.6E-05 0.049073" rpy="0 0 0" />
+      <mass value="1.325782" />
+      <inertia ixx="0.001458" ixy="0" ixz="1E-06" iyy="0.001478" iyz="-2E-06" izz="0.001148" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/base_link.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/base_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="J1_Link">
+    <inertial>
+      <origin xyz="-9.8E-05 -0.003197 -0.012409" rpy="0 0 0" />
+      <mass value="1.267664" />
+      <inertia ixx="0.001354" ixy="0" ixz="3E-06" iyy="0.001207" iyz="-4.7E-05" izz="0.000676" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J1_Link.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J1_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="J1" type="revolute">
+    <origin xyz="0 0 0.1625" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="J1_Link" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.879" upper="2.879" effort="40" velocity="10" />
+  </joint>
+  <link name="J2_Link">
+    <inertial>
+      <origin xyz="-0.264157 -0.004054 -7.2E-05" rpy="0 0 0" />
+      <mass value="1.595607" />
+      <inertia ixx="0.001236" ixy="3.4E-05" ixz="-2E-06" iyy="0.026723" iyz="0" izz="0.027254" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J2_Link.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J2_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="J2" type="revolute">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="J1_Link" />
+    <child link="J2_Link" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-3.1416" upper="0" effort="40" velocity="10" />
+  </joint>
+  <link name="J3_Link">
+    <inertial>
+      <origin xyz="0.026788 0.000428 0.065621" rpy="0 0 0" />
+      <mass value="0.933599" />
+      <inertia ixx="0.002014" ixy="2E-06" ixz="0.000280" iyy="0.001715" iyz="1.7E-05" izz="0.001366" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J3_Link.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J3_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="J3" type="revolute">
+    <origin xyz="-0.35 0 0" rpy="0 0 0" />
+    <parent link="J2_Link" />
+    <child link="J3_Link" />
+    <axis xyz="0 -1 0" />
+    <limit lower="0" upper="3.49" effort="40" velocity="10" />
+  </joint>
+  <link name="J4_Link">
+    <inertial>
+      <origin xyz="0.175495 -0.002045 -2E-06" rpy="0 0 0" />
+      <mass value="0.991247" />
+      <inertia ixx="0.000737" ixy="4.7E-05" ixz="1.3E-05" iyy="0.009018" iyz="0" izz="0.009042" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J4_Link.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J4_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="J4" type="revolute">
+    <origin xyz="0.091 0 0.084" rpy="0 0 0" />
+    <parent link="J3_Link" />
+    <child link="J4_Link" />
+    <axis xyz="-1 0 0" />
+    <limit lower="-2.618" upper="2.618" effort="11" velocity="10" />
+  </joint>
+  <link name="J5_Link">
+    <inertial>
+      <origin xyz="0.027641 -0.001927 -0.000074" rpy="0 0 0" />
+      <mass value="0.141042" />
+      <inertia ixx="0.000169" ixy="8E-06" ixz="0" iyy="0.000107" iyz="0" izz="0.000204" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J5_Link.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J5_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="J5" type="revolute">
+    <origin xyz="0.244 0 0" rpy="0 0 0" />
+    <parent link="J4_Link" />
+    <child link="J5_Link" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.675516081915" upper="1.675516081915" effort="11" velocity="10" />
+  </joint>
+  <link name="J6_Link">
+    <inertial>
+      <origin xyz="0.090028 0.000084 0.000641" rpy="0 0 0" />
+      <mass value="0.550799" />
+      <inertia ixx="0.000403" ixy="0.000000" ixz="-0.000007" iyy="0.000407" iyz="-0.000002" izz="0.000400" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J6_Link.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://CM1_Manipulator/meshes/J6_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="J6" type="revolute">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="J5_Link" />
+    <child link="J6_Link" />
+    <axis xyz="-1 0 0" />
+    <limit lower="-2.67" upper="2.67" effort="11" velocity="10" />
+  </joint>
+  <!-- The original CM1 finger pivot is at x=0.167 m in J6_Link; the gripper pivot is 0.046 m from its base. -->
+  <joint name="gripper_mount" type="fixed">
+    <origin xyz="0.121 0 0" rpy="0 0 0" />
+    <parent link="J6_Link" />
+    <child link="gripper_fixed_link" />
+  </joint>
+  <link name="gripper_fixed_link">
+    <inertial>
+      <origin xyz="0.048330 -0.001925 -0.002897" rpy="0 0 0" />
+      <mass value="0.633872" />
+      <inertia ixx="0.000471" ixy="0.000002" ixz="-0.000070" iyy="0.000705" iyz="-0.000001" izz="0.000637" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://gripper/meshes/gripper_fixed_link.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://gripper/meshes/gripper_fixed_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="gripper_move_link">
+    <inertial>
+      <origin xyz="0.032416 -0.002039 0.011844" rpy="0 0 0" />
+      <mass value="0.115561" />
+      <inertia ixx="0.000114" ixy="0.000012" ixz="0.000004" iyy="0.000138" iyz="0.000006" izz="0.000205" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://gripper/meshes/gripper_move_link.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://gripper/meshes/gripper_move_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="gripper_move" type="revolute">
+    <origin xyz="0.046 0 0" rpy="0 0 0" />
+    <parent link="gripper_fixed_link" />
+    <child link="gripper_move_link" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.1868" upper="0" effort="11" velocity="20" />
+  </joint>
+  <!-- Closed-gripper contact centre, expressed in J6_Link axes. -->
+  <link name="tcp">
+    <visual>
+      <geometry>
+        <sphere radius="0.005" />
+      </geometry>
+      <material name="tcp_red">
+        <color rgba="0.9 0.1 0.1 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="tcp_fixed" type="fixed">
+    <origin xyz="0.268552 0 -0.012" rpy="0 0 0" />
+    <parent link="J6_Link" />
+    <child link="tcp" />
+  </joint>
+</robot>

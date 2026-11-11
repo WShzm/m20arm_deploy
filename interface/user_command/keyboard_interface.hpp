@@ -99,11 +99,31 @@ class KeyboardInterface : public interface::UserCommandInterface {
               std::cout << "[Keyboard] OpenPI replay toggle seq="
                         << usr_cmd_->policy_replay_toggle_seq << std::endl;
             }
+            if (input == '4') { usr_cmd_->target_mode = uint8_t(types::RobotMotionState::Recovery4678); std::cout << "[Keyboard] recovery selected 4" << std::endl; }
+            if (input == '6') { usr_cmd_->target_mode = uint8_t(types::RobotMotionState::Recovery678); std::cout << "[Keyboard] recovery selected 6" << std::endl; }
+            if (input == '7') { usr_cmd_->target_mode = uint8_t(types::RobotMotionState::Recovery78); std::cout << "[Keyboard] recovery selected 7" << std::endl; }
+            if (input == '8') { usr_cmd_->target_mode = uint8_t(types::RobotMotionState::Recovery8); std::cout << "[Keyboard] recovery selected 8" << std::endl; }
+            if (input == 'g') {
+              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::SkillBridge);
+            }
             if (input == 'p' && current_time - policy_capture_time_record > 500.) {
               policy_capture_time_record = current_time;
               ++usr_cmd_->policy_capture_seq;
               std::cout << "[Keyboard] TestState camera capture seq="
                         << usr_cmd_->policy_capture_seq << std::endl;
+            }
+            break;
+          case types::RobotMotionState::Recovery4678:
+          case types::RobotMotionState::Recovery678:
+          case types::RobotMotionState::Recovery78:
+          case types::RobotMotionState::Recovery8:
+          case types::RobotMotionState::SkillBridge:
+            if (input == 'z') {
+              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::ChunkControl);
+            } else if (input == 'd') {
+              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::Reset);
+            } else if (input == 'x') {
+              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::WaitingForStand);
             }
             break;
           case types::RobotMotionState::LieDown:

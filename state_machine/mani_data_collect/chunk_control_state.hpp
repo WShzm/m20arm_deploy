@@ -1,7 +1,21 @@
+#include "../../skill_stack/control_parameters.h"
 #ifndef CHUNK_CONTROL_STATE_HPP_
 #define CHUNK_CONTROL_STATE_HPP_
 
 #include "state_base.h"
+#include "recovery_reference.hpp"
+#include "../../skill_stack/arm_kinematics.h"
+#include "json.hpp"
+#include <future>
+#include <atomic>
+#include <cerrno>
+#include <cstdlib>
+#include <signal.h>
+#include <fstream>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char **environ;
 #include "arm_control.h"
 #include "teleoperation.h"
 #include "vla_data.h"
@@ -48,7 +62,44 @@ private:
 
     bool prepare_motion_done_ = false;  // 抬臂是否完成
     bool chunk_infer_ = false;  // 正在执行chunk
-    bool returning_ = false;    // 正在回位
+    std::future<int> reference_job_;
+    std::shared_ptr<std::atomic<pid_t>> reference_pid_ = std::make_shared<std::atomic<pid_t>>(-1);
+    std::shared_ptr<std::atomic<bool>> reference_cancelled_ = std::make_shared<std::atomic<bool>>(false);
+    bool reference_pending_ = false;
+    int reference_motion_ = 0;
+    uint8_t queued_recovery_mode_ = 0;
+    void LogObservationFailure(const char* reason, const VecXf& goal) const {
+        std::cerr << "[DoorReference] " << reason << " goal=" << goal.transpose()
+                  << " actual=" << joint_pos_.transpose()
+                  << " error=" << (joint_pos_-goal).transpose()
+                  << " velocity=" << joint_vel_.transpose() << std::endl;
+        for (int i=0;i<7;++i)
+            if ((i==6 && goal(6)<=cm1_skill::kGripperOpenAcceptancePosition ? joint_pos_(6)>cm1_skill::kGripperOpenAcceptancePosition : std::abs(joint_pos_(i)-goal(i))>.02f) || std::abs(joint_vel_(i))>(i==6?.05f:.02f))
+                std::cerr << "[DoorReference] unsettled J" << i+1 << std::endl;
+    }
+    double reference_motion_start_ = 0., reference_stable_ = -1.;
+    VecXf reference_motion_q_, reference_goal_;
+    VecXf ObservationPose() const {
+        static const VecXf goal = [] {
+            cm1_skill::ControlParameters parameters(RobotName::CM1);
+            VecXf result = parameters.joint_pos_home_;
+            result(6) = parameters.skill_parameters_.gripper_open_position;
+            return result;
+        }();
+        return goal;
+    }
+    void StartReferenceMotion(int phase) {
+        reference_motion_ = phase;
+        reference_motion_start_ = run_time_;
+        reference_stable_ = -1.;
+        reference_motion_q_ = joint_pos_;
+        reference_goal_ = phase == 1 ? ObservationPose() : config_.prepared_pose;
+    }
+    std::string reference_output_;
+    VecXf reference_q_;
+    std::unique_ptr<cm1_skill::ArmKinematics> reference_kinematics_;
+    bool returning_ = false;
+    double return_stable_since_ = -1.;    // 正在回位
 
     ChunkControlConfig config_;
     std::unique_ptr<VlaActionController> action_controller_;
@@ -121,6 +172,7 @@ public:
     ChunkControlState(const RobotName& robot_name, const std::string& state_name, std::shared_ptr<ControllerData> data_ptr)
     : StateBase(robot_name, state_name, data_ptr) {
         LoadConfig();
+        reference_kinematics_ = std::make_unique<cm1_skill::ArmKinematics>(cm1_skill::ArmType::CM1ARM);
 
         action_controller_ = std::make_unique<VlaActionController>(cp_ptr_->arm_joint_lower_, cp_ptr_->arm_joint_upper_, config_.step_timeout_s);
 
@@ -187,6 +239,12 @@ public:
     }
 
     void OnExit() {
+        queued_recovery_mode_ = 0;
+        reference_motion_ = 0;
+        reference_pending_ = false;
+        reference_cancelled_->store(true);
+        const pid_t capture_pid = reference_pid_->load();
+        if (capture_pid > 0) kill(capture_pid, SIGTERM);
         EndChunkSession();
         DisableTaskInput();
         active_task_id_.reset();
@@ -217,6 +275,23 @@ public:
             return StateName::kJointDamping;
         }else if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::WaitingForStand)) {
             return StateName::kIdle;
+        } else if (uc_ptr_->GetUserCommand()->target_mode >= uint8_t(RobotMotionState::SkillBridge) &&
+                   uc_ptr_->GetUserCommand()->target_mode <= uint8_t(RobotMotionState::Recovery8)) {
+            // Queue the bridge transition until preparation/return finishes.
+            // During inference, require an explicit stop before accepting it.
+            if (chunk_infer_) {
+                uc_ptr_->GetUserCommand()->target_mode = uint8_t(RobotMotionState::ChunkControl);
+                std::cout << "[ChunkControl] stop inference with v before entering skill bridge" << std::endl;
+                return StateName::kChunkControl;
+            }
+            if (cm1_skill::RecoveryTransitionBlocked(prepare_motion_done_, returning_, reference_pending_, reference_motion_)) {
+                if (queued_recovery_mode_ != uc_ptr_->GetUserCommand()->target_mode) {
+                    queued_recovery_mode_ = uc_ptr_->GetUserCommand()->target_mode;
+                    std::cout << "[Recovery] queued state=" << int(queued_recovery_mode_) << "; waiting for active motion/capture" << std::endl;
+                }
+                return StateName::kChunkControl;
+            }
+            return static_cast<StateName>(uc_ptr_->GetUserCommand()->target_mode);
         } else if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::Reset)) {
             return StateName::kReset;
         }
@@ -253,14 +328,14 @@ private:
     }
 
     void FillGripperCommand(float pos, float vel, float kp, float kd) {
-        joint_cmd_(6, 0) = kp;
+        joint_cmd_(6, 0) = (reference_motion_ != 0 || reference_pending_ || returning_) ? 8.f : kp;
         joint_cmd_(6, 1) = pos;
-        joint_cmd_(6, 2) = kd;
+        joint_cmd_(6, 2) = (reference_motion_ != 0 || reference_pending_ || returning_) ? .3f : kd;
         joint_cmd_(6, 3) = vel;
         joint_cmd_(6, 4) = 0.f;
     }
 
-    void SendJ2JCommand(const VecXf& start, const VecXf& goal, float duration, float t) {
+    void SendJ2JCommand(const VecXf& start, const VecXf& goal, float duration, float t, bool move_gripper = false) {
         const Eigen::Matrix<float, 6, 1> gravity = UpdateGravityTorque();
         const float limit = kGravityFfLimitNm;
         joint_cmd_.setZero();
@@ -271,7 +346,10 @@ private:
             joint_cmd_(i, 3) = GetCubicSplineVel(start(i), 0., goal(i), 0, t, duration);
             joint_cmd_(i, 4) = std::clamp(gravity(i), -limit, limit);
         }
-        FillGripperCommand(gripper_hold_pos_, 0.f, kGripperKp, kGripperKd);
+        if (move_gripper) {
+            gripper_hold_pos_ = GetCubicSplinePos(start(6), 0., goal(6), 0., t, duration);
+            FillGripperCommand(gripper_hold_pos_, GetCubicSplineVel(start(6), 0., goal(6), 0., t, duration), kGripperKp, kGripperKd);
+        } else FillGripperCommand(gripper_hold_pos_, 0.f, kGripperKp, kGripperKd);
         ri_ptr_->SetJointCommand(joint_cmd_);
     }
 
@@ -352,9 +430,89 @@ private:
     }
 
     void RunIdle() {
-        SendHoldCommand(config_.prepared_pose);
+        if (reference_motion_ != 0) {
+            const auto seq = uc_ptr_->GetUserCommand()->policy_replay_toggle_seq;
+            if (seq != last_replay_toggle_seq_) {
+                last_replay_toggle_seq_ = seq;
+                active_task_id_.reset();
+                if (reference_motion_ == 4) {
+                    active_task_id_ = static_cast<types::TaskId>(config_.client.action_code);
+                    recovery_reference_path.clear();
+                    uc_ptr_->SetTaskInputEnabled(false);
+                    StartReferenceMotion(1);
+                } else StartReferenceMotion(3);
+            }
+            if (reference_motion_ == 4) { SendHoldCommand(reference_goal_); return; }
+            const float elapsed = run_time_ - reference_motion_start_;
+            const float duration = std::max(4.f, 1.5f * (reference_goal_ - reference_motion_q_).cwiseAbs().maxCoeff() / .2f);
+            SendJ2JCommand(reference_motion_q_, reference_goal_, duration, std::min(elapsed, duration), true);
+            if (elapsed < duration) return;
+            const bool settled = cm1_skill::ObservationFeedbackSettled(joint_pos_, joint_vel_, reference_goal_);
+            if (!settled) reference_stable_ = -1.;
+            else if (reference_stable_ < 0.) reference_stable_ = run_time_;
+            if (!settled || run_time_ - reference_stable_ < .2) {
+                if (elapsed > duration + 8.) {
+                    active_task_id_.reset();
+                    reference_motion_ = 4;
+                    uc_ptr_->SetTaskInputEnabled(true);
+                    LogObservationFailure("observation move did not settle; v retries observation, digits select recovery", reference_goal_);
+                }
+                return;
+            }
+            if (reference_motion_ == 4) return;
+            const int phase = reference_motion_;
+            reference_motion_ = 0;
+            if (phase == 1) {
+                try { StartReferenceCapture(); }
+                catch (const std::exception& error) {
+                    active_task_id_.reset();
+                    std::cerr << "[DoorReference] " << error.what() << std::endl;
+                    StartReferenceMotion(3);
+                }
+            } else {
+                uc_ptr_->SetTaskInputEnabled(true);
+                if (active_task_id_) BeginInference();
+            }
+            return;
+        }
+        SendHoldCommand(reference_pending_ ? ObservationPose() : config_.prepared_pose);
         const auto seq = uc_ptr_->GetUserCommand()->policy_replay_toggle_seq;
         auto task_id = uc_ptr_->TakeTaskRequest();
+        if (reference_pending_) {
+            if (seq != last_replay_toggle_seq_) {
+                last_replay_toggle_seq_ = seq;
+                reference_pending_ = false;
+                active_task_id_.reset();
+                uc_ptr_->SetTaskInputEnabled(true);
+                reference_cancelled_->store(true);
+                const pid_t capture_pid = reference_pid_->load();
+                if (capture_pid > 0) kill(capture_pid, SIGTERM);
+                StartReferenceMotion(3);
+                std::cout << "[DoorReference] capture cancelled" << std::endl;
+                return;
+            }
+            if (reference_job_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            const int result = reference_job_.get();
+            reference_pending_ = false;
+            if (result != 0 || !std::filesystem::exists(reference_output_) ||
+                (joint_pos_.head<6>() - reference_q_.head<6>()).cwiseAbs().maxCoeff() > .005f ||
+                joint_vel_.head<6>().cwiseAbs().maxCoeff() > .02f) {
+                active_task_id_.reset();
+                uc_ptr_->SetTaskInputEnabled(true);
+                StartReferenceMotion(3);
+                std::cerr << "[DoorReference] capture failed or observation pose changed; press v to retry" << std::endl;
+                return;
+            }
+            recovery_reference_path = reference_output_;
+            std::cout << "[DoorReference] saved " << recovery_reference_path << std::endl;
+            const auto target = uc_ptr_->GetUserCommand()->target_mode;
+            if (target >= uint8_t(RobotMotionState::SkillBridge) && target <= uint8_t(RobotMotionState::Recovery8)) {
+                active_task_id_.reset();
+                return;
+            }
+            StartReferenceMotion(3);
+            return;
+        }
         if (seq != last_replay_toggle_seq_) {
             last_replay_toggle_seq_ = seq;
             if (!task_id)
@@ -362,9 +520,76 @@ private:
         }
         if (!task_id) return;
         uc_ptr_->SetTaskInputEnabled(false);
+        if (joint_vel_.head<6>().cwiseAbs().maxCoeff() > .02f) {
+            std::cout << "[DoorReference] observation not stable; press v after settling" << std::endl;
+            uc_ptr_->SetTaskInputEnabled(true);
+            return;
+        }
         active_task_id_ = task_id;
         std::cout << "[ChunkControl] received task=" << static_cast<int>(*active_task_id_) << std::endl;
-        BeginInference();
+        recovery_reference_path.clear();
+        try { StartReferenceMotion(1); }
+        catch (const std::exception& error) {
+            recovery_reference_path.clear();
+            reference_pending_ = false;
+            active_task_id_.reset();
+            uc_ptr_->SetTaskInputEnabled(true);
+            std::cerr << "[DoorReference] " << error.what() << std::endl;
+        }
+    }
+
+    void StartReferenceCapture() {
+        recovery_reference_path.clear();
+        if (reference_job_.valid() && reference_job_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            active_task_id_.reset();
+            uc_ptr_->SetTaskInputEnabled(true);
+            return;
+        }
+        char directory[] = "/tmp/cm1-door-reference-XXXXXX";
+        if (!mkdtemp(directory)) throw std::runtime_error("cannot create reference directory");
+        const auto dir = std::filesystem::path(directory);
+        reference_output_ = (dir / "reference.json").string();
+        reference_q_ = joint_pos_;
+        nlohmann::json snapshot;
+        std::ifstream calibration("../config/wrist_cam_tf.json");
+        const auto wrist = nlohmann::json::parse(calibration).at("wrist");
+        Eigen::Matrix4d transform;
+        for (int i=0;i<4;++i) for (int j=0;j<4;++j) transform(i,j)=wrist.at(i).at(j).get<double>();
+        transform = (reference_kinematics_->J6Transform(joint_pos_.head<6>()) * transform).eval();
+        for (int i=0;i<4;++i) {
+            snapshot["base_from_camera"].push_back({transform(i,0),transform(i,1),transform(i,2),transform(i,3)});
+        }
+        snapshot["grasp_x"] = .01;
+        snapshot["grasp_y"] = -.05;
+        snapshot["radius"] = .08;
+        snapshot["angle"] = 1.5707963267948966;
+        snapshot["round_id"] = dir.filename().string();
+        snapshot["calibration"] = wrist;
+        for (int i=0;i<7;++i) snapshot["capture_q"].push_back(joint_pos_(i));
+        const auto input = (dir / "snapshot.json").string();
+        std::ofstream(input) << snapshot.dump();
+        auto executable = std::filesystem::canonical("/proc/self/exe");
+        auto root = executable.parent_path().parent_path().parent_path().parent_path().parent_path();
+        const std::string script = (root / "cm1_api/capture_door_reference.sh").string();
+        const std::string output = reference_output_;
+        reference_cancelled_->store(false);
+        const auto cancelled = reference_cancelled_;
+        const auto job_pid = reference_pid_;
+        reference_job_ = std::async(std::launch::async, [script,input,output,job_pid,cancelled] {
+            if (cancelled->load()) return -1;
+            pid_t pid;
+            char* args[] = {const_cast<char*>("bash"),const_cast<char*>(script.c_str()),const_cast<char*>(input.c_str()),const_cast<char*>(output.c_str()),nullptr};
+            const int error = posix_spawnp(&pid,"bash",nullptr,nullptr,args,environ);
+            if (error) return error;
+            job_pid->store(pid);
+            if (cancelled->load()) kill(pid, SIGTERM);
+            int status;
+            while (waitpid(pid,&status,0)<0) { if (errno!=EINTR) { job_pid->store(-1); return -1; } }
+            job_pid->store(-1);
+            return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+        });
+        reference_pending_ = true;
+        std::cout << "[DoorReference] capturing at held observation pose" << std::endl;
     }
 
     void EndChunkSession() {
@@ -382,6 +607,7 @@ private:
         gripper_hold_pos_ = std::clamp(joint_pos_(6), GripperLowerLimit(), GripperUpperLimit());
         EndChunkSession();
         returning_ = true;
+        return_stable_since_ = -1.;
         return_start_time_ = std::chrono::steady_clock::now();
         return_start_q_ = joint_pos_;
         SendHoldCommand(return_start_q_);
@@ -470,6 +696,20 @@ private:
             return;
         }
         SendHoldCommand(config_.prepared_pose);
+        const bool settled = cm1_skill::ObservationFeedbackSettled(joint_pos_, joint_vel_, config_.prepared_pose);
+        if (!settled) return_stable_since_ = -1.;
+        else if (return_stable_since_ < 0.) return_stable_since_ = run_time_;
+        if (!settled || run_time_ - return_stable_since_ < .2) {
+            if (t > hold_s + kReturnDurationS + settle_s + 8.f) {
+                LogObservationFailure("return did not settle; digits select recovery from current feedback", config_.prepared_pose);
+                reference_goal_ = config_.prepared_pose;
+                reference_motion_ = 4;
+                returning_ = false;
+                active_task_id_.reset();
+                uc_ptr_->SetTaskInputEnabled(true);
+            }
+            return;
+        }
         PublishTaskResult(task_success_);
         std::cout << "[ChunkControl] task=" << static_cast<int>(*active_task_id_) << " result=" << (task_success_ ? 1 : 0) << std::endl;
         active_task_id_.reset();

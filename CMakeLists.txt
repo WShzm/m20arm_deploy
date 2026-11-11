@@ -94,12 +94,14 @@ find_package(OpenCV REQUIRED)
 find_package(HDF5 REQUIRED COMPONENTS CXX)
 find_package(drdds REQUIRED)
 find_package(log4cplus REQUIRED)
+find_package(orocos_kdl REQUIRED)
 
 include_directories(
     ${drdds_INCLUDE_DIRS}
     ${LOG4CPLUS_INCLUDE_DIR}
     ${EIGEN3_INCLUDE_DIRS}
     ${HDF5_INCLUDE_DIRS}
+    ${orocos_kdl_INCLUDE_DIRS}
 
     state_machine
     state_machine/mani_data_collect
@@ -136,6 +138,7 @@ link_directories(
 
 add_subdirectory(interface)
 add_subdirectory(manipulation)
+add_subdirectory(skill_stack)
 
 file(GLOB_RECURSE STATE_MACHINE_SRC "state_machine/*.c*")
 file(GLOB UTILS_SRC "utils/*.cpp")
@@ -153,7 +156,7 @@ target_compile_options(vla_client PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(m20arm_deploy main.cpp ${STATE_MACHINE_SRC} ${UTILS_SRC})
 
 target_link_libraries(m20arm_deploy
-    vla_client interface manipulation -lpthread -lm -lrt -ldl -lstdc++
+    vla_client interface manipulation skill_stack -lpthread -lm -lrt -ldl -lstdc++
     onnxruntime
     ${core_libs} 
     ${XROBO_SDK_LIB} 
@@ -162,6 +165,7 @@ target_link_libraries(m20arm_deploy
     # ${realsense2_LIBRARY}
     ${drdds_LIBRARIES} 
     log4cplus
+    orocos-kdl
 )
 
 if (BUILD_SIM)
@@ -170,5 +174,6 @@ if (BUILD_SIM)
 endif()
 
 install(TARGETS m20arm_deploy RUNTIME DESTINATION bin)
-install(FILES config/config.toml config/log.properties DESTINATION config)
+install(FILES config/config.toml config/log.properties config/wrist_cam_tf.json DESTINATION config)
+install(DIRECTORY scripts DESTINATION .)
 install(DIRECTORY model/CM1 DESTINATION model)

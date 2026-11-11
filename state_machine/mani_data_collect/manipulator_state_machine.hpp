@@ -5,6 +5,7 @@
 #include "reset_state.hpp"
 #include "joint_damping_state.hpp"
 #include "chunk_control_state.hpp"
+#include "skill_bridge_state.hpp"
 #include "state_base.h"
 #include "state_machine_base.h"
 #include "arm_control.h"
@@ -29,6 +30,8 @@ class ManipulatorStateMachine : public StateMachineBase {
   std::shared_ptr<StateBase> idle_controller_;
   std::shared_ptr<StateBase> reset_controller_;
   std::shared_ptr<StateBase> chunk_controller_;
+  std::shared_ptr<StateBase> skill_bridge_controller_;
+  std::shared_ptr<StateBase> recovery_controllers_[4];
   std::shared_ptr<StateBase> joint_damping_controller_;
 
  public:
@@ -95,6 +98,12 @@ class ManipulatorStateMachine : public StateMachineBase {
     idle_controller_ = std::make_shared<IdleState>(robot_name_, "idle_state", data_ptr);
     reset_controller_ = std::make_shared<ResetState>(robot_name_, "reset_state", data_ptr);
     chunk_controller_ = std::make_shared<ChunkControlState>(robot_name_, "chunk_control", data_ptr);
+    skill_bridge_controller_ = std::make_shared<SkillBridgeState>(robot_name_, "skill_bridge", data_ptr);
+    const auto recovery_runtime = std::static_pointer_cast<SkillBridgeState>(skill_bridge_controller_)->GetRuntime();
+    recovery_controllers_[0] = std::make_shared<SkillBridgeState>(robot_name_, "recovery_4678", data_ptr, RobotMotionState::Recovery4678, recovery_runtime);
+    recovery_controllers_[1] = std::make_shared<SkillBridgeState>(robot_name_, "recovery_678", data_ptr, RobotMotionState::Recovery678, recovery_runtime);
+    recovery_controllers_[2] = std::make_shared<SkillBridgeState>(robot_name_, "recovery_78", data_ptr, RobotMotionState::Recovery78, recovery_runtime);
+    recovery_controllers_[3] = std::make_shared<SkillBridgeState>(robot_name_, "recovery_8", data_ptr, RobotMotionState::Recovery8, recovery_runtime);
     joint_damping_controller_ = std::make_shared<JointDampingState>(robot_name_, "joint_damping", data_ptr);
 
     // current_controller_ = idle_controller_;
@@ -140,6 +149,13 @@ class ManipulatorStateMachine : public StateMachineBase {
       }
       case StateName::kReset: {
         return reset_controller_;
+      }
+      case StateName::kRecovery4678: return recovery_controllers_[0];
+      case StateName::kRecovery678: return recovery_controllers_[1];
+      case StateName::kRecovery78: return recovery_controllers_[2];
+      case StateName::kRecovery8: return recovery_controllers_[3];
+      case StateName::kSkillBridge: {
+        return skill_bridge_controller_;
       }
       default: {
         std::cerr << "error state name" << std::endl;

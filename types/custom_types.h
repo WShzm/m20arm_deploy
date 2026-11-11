@@ -15,6 +15,7 @@ enum RobotName {
     K9,
     Piper,
     M20Arm,
+    CM1,
 };
 
 enum RobotType {
@@ -48,6 +49,11 @@ enum RobotMotionState {
     CarMove = 16,
     ChunkControl = 17,
     Grasp,
+    SkillBridge = 20,
+    Recovery4678 = 21,
+    Recovery678 = 22,
+    Recovery78 = 23,
+    Recovery8 = 24,
 };
 
 // 任务编号；数值与外部协议保持一致。
@@ -83,6 +89,11 @@ enum StateName {
     kCarMove = 16,
     kChunkControl = 17,
     kGrasp,
+    kSkillBridge = 20,
+    kRecovery4678 = 21,
+    kRecovery678 = 22,
+    kRecovery78 = 23,
+    kRecovery8 = 24,
 };
 
 enum RemoteCommandType {
