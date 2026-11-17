@@ -1,0 +1,453 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+     Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
+     For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
+<robot
+  name="CM1">
+  <link
+    name="base_link">
+    <inertial>
+      <origin
+        xyz="-0.000559 -0.000036 0.049073"
+        rpy="0 0 0" />
+      <mass
+        value="1.325782" />
+      <inertia
+        ixx="0.001458"
+        ixy="0.000000"
+        ixz="0.000001"
+        iyy="0.001478"
+        iyz="-0.000002"
+        izz="0.001148" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/base_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/base_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link
+    name="J1_Link">
+    <inertial>
+      <origin
+        xyz="-0.000098 -0.003197 -0.012409"
+        rpy="0 0 0" />
+      <mass
+        value="1.267664" />
+      <inertia
+        ixx="0.001345"
+        ixy="0.000000"
+        ixz="0.000003"
+        iyy="0.001207"
+        iyz="-0.000047"
+        izz="0.000676" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J1_Link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J1_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="J1"
+    type="revolute">
+    <origin
+      xyz="0 0 0.1625"
+      rpy="0 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="J1_Link" />
+    <axis
+      xyz="0 0 1" />
+    <limit
+      lower="-2.4"
+      upper="3.1415"
+      effort="126"
+      velocity="20" />
+  </joint>
+  <link
+    name="J2_Link">
+    <inertial>
+      <origin
+        xyz="-0.264157 -0.004054 -0.000072"
+        rpy="0 0 0" />
+      <mass
+        value="1.595607" />
+      <inertia
+        ixx="0.001236"
+        ixy="0.000034"
+        ixz="-0.000002"
+        iyy="0.026723"
+        iyz="0.000000"
+        izz="0.027254" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J2_Link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J2_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="J2"
+    type="revolute">
+    <origin
+      xyz="0 0 0"
+      rpy="0 0 0" />
+    <parent
+      link="J1_Link" />
+    <child
+      link="J2_Link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="-3.1415"
+      upper="0"
+      effort="126"
+      velocity="20" />
+  </joint>
+  <link
+    name="J3_Link">
+    <inertial>
+      <origin
+        xyz="0.026788 0.000428 0.065621"
+        rpy="0 0 0" />
+      <mass
+        value="0.933599" />
+      <inertia
+        ixx="0.002014"
+        ixy="0.000002"
+        ixz="0.000280"
+        iyy="0.001715"
+        iyz="0.000017"
+        izz="0.001366" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J3_Link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J3_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="J3"
+    type="revolute">
+    <origin
+      xyz="-0.35 0 0"
+      rpy="0 0 0" />
+    <parent
+      link="J2_Link" />
+    <child
+      link="J3_Link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="0"
+      upper="3.1415"
+      effort="126"
+      velocity="20" />
+  </joint>
+  <link
+    name="J4_Link">
+    <inertial>
+      <origin
+        xyz="0.175495 -0.002045 -0.000002"
+        rpy="0 0 0" />
+      <mass
+        value="0.991247" />
+      <inertia
+        ixx="0.000737"
+        ixy="0.000047"
+        ixz="0.000013"
+        iyy="0.009018"
+        iyz="0.000000"
+        izz="0.009042" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J4_Link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J4_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="J4"
+    type="revolute">
+    <origin
+      xyz="0.091 0 0.084"
+      rpy="0 0 0" />
+    <parent
+      link="J3_Link" />
+    <child
+      link="J4_Link" />
+    <axis
+      xyz="-1 0 0" />
+    <limit
+      lower="-2.0"
+      upper="2.784"
+      effort="50"
+      velocity="20" />
+  </joint>
+  <link
+    name="J5_Link">
+    <inertial>
+      <origin
+        xyz="0.027641 -0.0019267 -7.4322E-05"
+        rpy="0 0 0" />
+      <mass
+        value="0.14104" />
+      <inertia
+        ixx="0.000169"
+        ixy="0.000008"
+        ixz="0.000000"
+        iyy="0.000107"
+        iyz="0.000000"
+        izz="0.000204" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J5_Link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J5_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="J5"
+    type="revolute">
+    <origin
+      xyz="0.244 0 0"
+      rpy="0 0 0" />
+    <parent
+      link="J4_Link" />
+    <child
+      link="J5_Link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="-1.644"
+      upper="1.570"
+      effort="50"
+      velocity="20" />
+  </joint>
+  <link
+    name="J6_Link">
+    <inertial>
+      <origin
+        xyz="0.131925 -0.001144 -0.001287"
+        rpy="0 0 0" />
+      <mass
+        value="1.165593" />
+      <inertia
+        ixx="0.000858"
+        ixy="-0.000051"
+        ixz="-0.000159"
+        iyy="0.002928"
+        iyz="-0.000002"
+        izz="0.002851" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J6_Link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J6_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="J6"
+    type="revolute">
+    <origin
+      xyz="0 0 0"
+      rpy="0 0 0" />
+    <parent
+      link="J5_Link" />
+    <child
+      link="J6_Link" />
+    <axis
+      xyz="-1 0 0" />
+    <limit
+      lower="-2.685"
+      upper="2.754"
+      effort="50"
+      velocity="20" />
+  </joint>
+  <link
+    name="J7_Link">
+    <inertial>
+      <origin
+        xyz="0.032232 -0.0023127 0.011698"
+        rpy="0 0 0" />
+      <mass
+        value="0.11544" />
+      <inertia
+        ixx="0.000114"
+        ixy="0.000012"
+        ixz="0.000004"
+        iyy="0.000138"
+        iyz="0.000006"
+        izz="0.000206" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J7_Link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.75294 0.75294 0.75294 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://CM1/meshes/J7_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="J7"
+    type="revolute">
+    <origin
+      xyz="0.167 0 0"
+      rpy="0 0 0" />
+    <parent
+      link="J6_Link" />
+    <child
+      link="J7_Link" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      lower="-1.1868"
+      upper="0"
+      effort="8"
+      velocity="20" />
+  </joint>
+</robot>

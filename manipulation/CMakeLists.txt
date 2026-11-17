@@ -1,0 +1,52 @@
+cmake_minimum_required(VERSION 3.10)# 指定CMake的最低版本要求
+
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")# 添加库的源文件
+
+add_library(manipulation STATIC ${SOURCES})# 创建静态库
+
+target_link_libraries(manipulation PUBLIC Eigen3::Eigen)
+
+if(NOT DEFINED ARM_MODEL_NAME)
+  set(ARM_MODEL_NAME "CM1_Manipulator_URDF")
+endif()
+if(NOT DEFINED ARM_URDF_RELATIVE_PATH)
+  set(ARM_URDF_RELATIVE_PATH "model/CM1_Manipulator_URDF/urdf/CM1_Manipulator_URDF.urdf")
+endif()
+if(NOT DEFINED ARM_URDF_PATH)
+  set(ARM_URDF_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../${ARM_URDF_RELATIVE_PATH}")
+endif()
+if(NOT DEFINED ARM_TOOL_PARENT_FRAME)
+  set(ARM_TOOL_PARENT_FRAME "J6_Link")
+endif()
+if(NOT DEFINED ARM_LOCKED_JOINT_NAME)
+  set(ARM_LOCKED_JOINT_NAME "J7")
+endif()
+if(NOT DEFINED ARM_EE_OFFSET_X)
+  set(ARM_EE_OFFSET_X "0.123")
+endif()
+if(NOT DEFINED ARM_EE_OFFSET_Y)
+  set(ARM_EE_OFFSET_Y "0.0")
+endif()
+if(NOT DEFINED ARM_EE_OFFSET_Z)
+  set(ARM_EE_OFFSET_Z "0.0")
+endif()
+
+target_compile_definitions(
+  manipulation
+  PUBLIC
+  ARM_MODEL_NAME="${ARM_MODEL_NAME}"
+  ARM_URDF_RELATIVE_PATH="${ARM_URDF_RELATIVE_PATH}"
+  ARM_URDF_PATH="${ARM_URDF_PATH}"
+  ARM_TOOL_PARENT_FRAME="${ARM_TOOL_PARENT_FRAME}"
+  ARM_LOCKED_JOINT_NAME="${ARM_LOCKED_JOINT_NAME}"
+  ARM_EE_OFFSET_X=${ARM_EE_OFFSET_X}
+  ARM_EE_OFFSET_Y=${ARM_EE_OFFSET_Y}
+  ARM_EE_OFFSET_Z=${ARM_EE_OFFSET_Z}
+)
+
+target_include_directories(
+  manipulation
+  PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/../interface/types
+)

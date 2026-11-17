@@ -1,0 +1,12 @@
+build/
+__pycache__/
+.vscode/
+.qoder/
+.agents/
+.codex/
+.claude/
+
+*.h5
+*.hdf5
+*.bag
+

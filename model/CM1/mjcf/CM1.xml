@@ -1,0 +1,93 @@
+<mujoco model="CM1">
+  <!-- Link transforms, meshes, masses and inertias from ../urdf/CM1.urdf. Joint limits follow K7; J7 uses the negative hardware gripper convention in both models. -->
+  <compiler angle="radian" meshdir="../meshes" inertiafromgeom="false" />
+  <option timestep="0.0002" gravity="0 0 -9.81" integrator="implicitfast" />
+  <statistic center="0 0 0.25" extent="0.85" />
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0" />
+    <rgba haze="0.15 0.25 0.35 1" />
+    <global azimuth="120" elevation="-20" />
+  </visual>
+  <default>
+    <joint damping="0.2" armature="0.001" limited="true" />
+    <geom friction="0.8 0.01 0.001" />
+  </default>
+  <asset>
+    <!-- Scene palette follows lzh-precise-force's MuJoCo scenes. -->
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072" />
+    <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3" markrgb="0.8 0.8 0.8" width="300" height="300" />
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2" />
+    <material name="cm1_silver" rgba="0.75 0.77 0.8 1" specular="0.3" shininess="0.35" />
+    <material name="cm1_blue" rgba="0.12 0.38 0.68 1" specular="0.25" shininess="0.3" />
+    <material name="cm1_dark" rgba="0.16 0.19 0.23 1" specular="0.2" shininess="0.25" />
+    <mesh name="base_link" file="base_link.obj" />
+    <mesh name="J1_Link" file="J1_Link.obj" />
+    <mesh name="J2_Link" file="J2_Link.obj" />
+    <mesh name="J3_Link" file="J3_Link.STL" />
+    <mesh name="J4_Link" file="J4_Link.STL" />
+    <mesh name="J5_Link" file="J5_Link.STL" />
+    <mesh name="J6_Link" file="J6_Link.obj" />
+    <mesh name="J7_Link" file="J7_Link.STL" />
+  </asset>
+  <worldbody>
+    <light pos="0 0 1.5" dir="0 0 -1" directional="true" castshadow="false" />
+    <geom name="floor" type="plane" size="2 2 0.1" pos="0 0 -0.01" material="groundplane" />
+    <body name="base_link" pos="0 0 0">
+      <inertial pos="-0.000559 -0.000036 0.049073" mass="1.325782" fullinertia="0.001458 0.001478 0.001148 0.000000 0.000001 -0.000002" />
+      <geom name="base_link_collision" type="mesh" mesh="base_link" material="cm1_dark" />
+      <body name="J1_Link" pos="0 0 0.1625">
+        <inertial pos="-0.000098 -0.003197 -0.012409" mass="1.267664" fullinertia="0.001345 0.001207 0.000676 0.000000 0.000003 -0.000047" />
+        <geom name="J1_Link_collision" type="mesh" mesh="J1_Link" material="cm1_blue" />
+        <joint name="J1" type="hinge" axis="0 0 1" range="-2.4 3.1415" />
+        <body name="J2_Link" pos="0 0 0">
+          <inertial pos="-0.264157 -0.004054 -0.000072" mass="1.595607" fullinertia="0.001236 0.026723 0.027254 0.000034 -0.000002 0.000000" />
+          <geom name="J2_Link_collision" type="mesh" mesh="J2_Link" material="cm1_silver" />
+          <joint name="J2" type="hinge" axis="0 -1 0" range="-3.1415 0" />
+          <body name="J3_Link" pos="-0.35 0 0">
+            <inertial pos="0.026788 0.000428 0.065621" mass="0.933599" fullinertia="0.002014 0.001715 0.001366 0.000002 0.000280 0.000017" />
+            <geom name="J3_Link_collision" type="mesh" mesh="J3_Link" material="cm1_blue" />
+            <joint name="J3" type="hinge" axis="0 -1 0" range="0 3.1415" />
+            <body name="J4_Link" pos="0.091 0 0.084">
+              <inertial pos="0.175495 -0.002045 -0.000002" mass="0.991247" fullinertia="0.000737 0.009018 0.009042 0.000047 0.000013 0.000000" />
+              <geom name="J4_Link_collision" type="mesh" mesh="J4_Link" material="cm1_silver" />
+              <joint name="J4" type="hinge" axis="-1 0 0" range="-2.0 2.784" />
+              <body name="J5_Link" pos="0.244 0 0">
+                <inertial pos="0.027641 -0.0019267 -7.4322E-05" mass="0.14104" fullinertia="0.000169 0.000107 0.000204 0.000008 0.000000 0.000000" />
+                <geom name="J5_Link_collision" type="mesh" mesh="J5_Link" material="cm1_blue" />
+                <joint name="J5" type="hinge" axis="0 -1 0" range="-1.644 1.570" />
+                <body name="J6_Link" pos="0 0 0">
+                  <inertial pos="0.131925 -0.001144 -0.001287" mass="1.165593" fullinertia="0.000858 0.002928 0.002851 -0.000051 -0.000159 -0.000002" />
+                  <geom name="J6_Link_collision" type="mesh" mesh="J6_Link" material="cm1_silver" />
+                  <joint name="J6" type="hinge" axis="-1 0 0" range="-2.685 2.754" />
+                  <body name="J7_Link" pos="0.167 0 0">
+                    <inertial pos="0.032232 -0.0023127 0.011698" mass="0.11544" fullinertia="0.000114 0.000138 0.000206 0.000012 0.000004 0.000006" />
+                    <geom name="J7_Link_collision" type="mesh" mesh="J7_Link" material="cm1_dark" />
+                    <joint name="J7" type="hinge" axis="0 1 0" range="-1.1868 0" />
+                  </body>
+                  <site name="tcp" pos="0.167 0 0" size="0.008" rgba="1 0.2 0.1 1" />
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <!-- The fixed base housing surrounds J1; their convex mesh hulls overlap. -->
+    <exclude body1="base_link" body2="J1_Link" />
+  </contact>
+  <actuator>
+    <motor name="J1_motor" joint="J1" gear="1" ctrllimited="true" ctrlrange="-126 126" />
+    <motor name="J2_motor" joint="J2" gear="1" ctrllimited="true" ctrlrange="-126 126" />
+    <motor name="J3_motor" joint="J3" gear="1" ctrllimited="true" ctrlrange="-126 126" />
+    <motor name="J4_motor" joint="J4" gear="1" ctrllimited="true" ctrlrange="-50 50" />
+    <motor name="J5_motor" joint="J5" gear="1" ctrllimited="true" ctrlrange="-50 50" />
+    <motor name="J6_motor" joint="J6" gear="1" ctrllimited="true" ctrlrange="-50 50" />
+    <motor name="J7_motor" joint="J7" gear="1" ctrllimited="true" ctrlrange="-8 8" />
+  </actuator>
+  <keyframe>
+    <key name="zero" qpos="0 0 0 0 0 0 0" />
+    <key name="home" qpos="0 -1 1 0 0 0 -0.4" />
+  </keyframe>
+</mujoco>

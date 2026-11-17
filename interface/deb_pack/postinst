@@ -1,0 +1,9 @@
+#!/bin/bash
+
+sudo chmod +x /home/ysc/dros/cm1_deploy/scripts/run.sh
+sudo cp /home/ysc/dros/cm1_deploy/scripts/cm1_deploy.service /lib/systemd/system/
+
+systemctl daemon-reload
+
+systemctl enable cm1_deploy.service
+systemctl restart cm1_deploy.service
