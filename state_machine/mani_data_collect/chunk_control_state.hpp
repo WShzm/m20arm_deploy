@@ -117,7 +117,7 @@ public:
 
         action_controller_ = std::make_unique<VlaActionController>(cp_ptr_->arm_joint_lower_, cp_ptr_->arm_joint_upper_, config_.step_timeout_s);
 
-        arm_ptr_ = std::make_shared<ArmControl>();
+        arm_ptr_ = data_ptr->arm_ptr;
         joint_cmd_ = MatXf::Zero(7, 5);
 
         joint_pos_ = VecXf::Zero(7);

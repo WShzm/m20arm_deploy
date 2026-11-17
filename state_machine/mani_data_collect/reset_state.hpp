@@ -38,7 +38,7 @@ public:
         joint_cmd_ = MatXf::Zero(7, 5);
         joint_cmd_.col(0) = kp_;
         joint_cmd_.col(2) = kd_;
-        arm_ptr_ = std::make_shared<ArmControl>();
+        arm_ptr_ = data_ptr->arm_ptr;
     }
 
     ~ResetState() {}

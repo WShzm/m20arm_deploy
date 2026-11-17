@@ -23,11 +23,14 @@
 using namespace types;
 using namespace interface;
 
+class ArmControl;
+
 struct ControllerData {
   std::shared_ptr<RobotInterface> ri_ptr;
   std::shared_ptr<UserCommandInterface> uc_ptr;
   std::shared_ptr<ControlParameters> cp_ptr;
   std::shared_ptr<DataStreaming> ds_ptr;
+  std::shared_ptr<ArmControl> arm_ptr;
 };
 
 class StateBase {

@@ -19,7 +19,7 @@ public:
     IdleState(const RobotName &robot_name, const std::string &state_name, std::shared_ptr<ControllerData> data_ptr)
     : StateBase(robot_name, state_name, data_ptr) {
         joint_cmd_ = MatXf::Zero(7, 5);
-        arm_ptr_ = std::make_shared<ArmControl>();
+        arm_ptr_ = data_ptr->arm_ptr;
     }
 
     ~IdleState() {}

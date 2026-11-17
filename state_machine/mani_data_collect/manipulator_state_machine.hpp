@@ -7,6 +7,7 @@
 #include "chunk_control_state.hpp"
 #include "state_base.h"
 #include "state_machine_base.h"
+#include "arm_control.h"
 
 #include "keyboard_interface.hpp"
 #include "retroid_gamepad_interface.hpp"
@@ -77,6 +78,7 @@ class ManipulatorStateMachine : public StateMachineBase {
     data_ptr->ri_ptr = ri_ptr_;
     data_ptr->uc_ptr = uc_ptr_;
     data_ptr->cp_ptr = cp_ptr_;
+    data_ptr->arm_ptr = std::make_shared<ArmControl>();
     ds_ptr_ = std::make_shared<DataStreaming>(false, false); //CSV 录制的开关,第二个改为true
     ds_ptr_->SetRobotDataSource(ri_ptr_);
     ds_ptr_->SetUserCommandDataSource(uc_ptr_);
