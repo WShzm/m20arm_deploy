@@ -18,7 +18,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
-#include <mutex>
+#include <optional>
 #include <string>
 
 #include <toml/toml.hpp>
@@ -51,10 +51,7 @@ private:
     std::unique_ptr<VlaActionController> action_controller_;
     VlaObservationSources observation_sources_;
     std::unique_ptr<VlaWebSocketClient> client_;
-    std::mutex task_mutex_;
-    bool accepting_task_ = false;
-    int pending_task_id_ = 0;
-    std::unique_ptr<ChannelStdMsgInt32> task_sub_, task_result_pub_;
+    std::unique_ptr<ChannelStdMsgInt32> task_result_pub_;
     uint64_t session_counter_ = 0;
 
     bool request_inflight_ = false;
@@ -66,7 +63,7 @@ private:
     double prepare_start_time_ = 0;
     std::chrono::steady_clock::time_point return_start_time_;
 
-    int active_task_id_ = 0;
+    std::optional<types::TaskId> active_task_id_;
     bool task_success_ = false;
     std::chrono::steady_clock::time_point task_start_time_;
 
@@ -132,7 +129,6 @@ public:
         observation_sources_.body = std::make_shared<interface::M20HardwareInterface>();
         client_ = std::make_unique<VlaWebSocketClient>(config_.client, config_.observation, observation_sources_);
         task_result_pub_ = std::make_unique<ChannelStdMsgInt32>("/atomic_task_result", 0);
-        task_sub_ = std::make_unique<ChannelStdMsgInt32>(std::bind(&ChunkControlState::HandleTask, this, std::placeholders::_1), "/atomic_action_kind", 0);
         
         std::cout << "[ChunkControl] configured prepared_pose=" << config_.prepared_pose.transpose()
                   << " prepare=" << kPrepareDurationS << "s"
@@ -143,12 +139,11 @@ public:
 
     ~ChunkControlState() {
         DisableTaskInput();
-        task_sub_.reset();
     }
 
     void OnEnter() {
         DisableTaskInput();
-        active_task_id_ = 0;
+        active_task_id_.reset();
         GetProprioceptiveData();
         joint_pos_init_ = joint_pos_;
         prepare_motion_done_ = false;
@@ -180,7 +175,7 @@ public:
     void OnExit() {
         EndChunkSession();
         DisableTaskInput();
-        active_task_id_ = 0;
+        active_task_id_.reset();
         returning_ = false;
     }
 
@@ -278,39 +273,21 @@ private:
     }
 
     void DisableTaskInput() {
-        std::lock_guard<std::mutex> lock(task_mutex_);
-        accepting_task_ = false;
-        pending_task_id_ = 0;
-    }
-
-    void HandleTask(const drdds::msg::StdMsgInt32* message) {
-        if (message) RequestTask(message->value());
-    }
-    void RequestTask(int task_id) {
-        std::lock_guard<std::mutex> lock(task_mutex_);
-        if (!accepting_task_ || task_id <= 0) return;
-        accepting_task_ = false;
-        pending_task_id_ = task_id;
-    }
-
-    int TakeTaskRequest() {
-        std::lock_guard<std::mutex> lock(task_mutex_);
-        const int task_id = pending_task_id_;
-        pending_task_id_ = 0;
-        return task_id;
+        uc_ptr_->SetTaskRunning(false);
+        uc_ptr_->SetTaskInputEnabled(false);
     }
 
     void PublishTaskResult(bool success) {
         task_result_pub_->data_->value(success ? 1 : 0);
         task_result_pub_->Write();
-        std::lock_guard<std::mutex> lock(task_mutex_);
-        accepting_task_ = true;
+        uc_ptr_->SetTaskInputEnabled(true);
     }
 
     void BeginInference() {
         task_success_ = false;
         task_start_time_ = std::chrono::steady_clock::now();
         chunk_infer_ = true;
+        uc_ptr_->SetTaskRunning(true);
         action_controller_->BeginSession(++session_counter_, run_time_, joint_pos_);
         client_->OpenSession(session_counter_);
         request_inflight_ = false;
@@ -324,32 +301,28 @@ private:
             return;
         }
         prepare_motion_done_ = true;
-        {
-            std::lock_guard<std::mutex> lock(task_mutex_);
-            accepting_task_ = true;
-        }
+        uc_ptr_->SetTaskInputEnabled(true);
         std::cout << "[ChunkControl] prepare motion done\n";
     }
 
     void RunIdle() {
         SendHoldCommand(config_.prepared_pose);
-        const int task_id = TakeTaskRequest();
-        if (task_id) {
-            active_task_id_ = task_id;
-            std::cout << "[ChunkControl] received task=" << active_task_id_ << std::endl;
-        }
         const auto seq = uc_ptr_->GetUserCommand()->policy_replay_toggle_seq;
-        if (seq == last_replay_toggle_seq_) return;
-        last_replay_toggle_seq_ = seq;
-        if (!active_task_id_) {
-            RequestTask(config_.client.action_code);
-            active_task_id_ = TakeTaskRequest();
+        auto task_id = uc_ptr_->TakeTaskRequest();
+        if (seq != last_replay_toggle_seq_) {
+            last_replay_toggle_seq_ = seq;
+            if (!task_id)
+                task_id = static_cast<types::TaskId>(config_.client.action_code);
         }
-        // 暂不自动选择策略，仅保留 v 手动启动已有推理链路。
-        if (active_task_id_) BeginInference();
+        if (!task_id) return;
+        uc_ptr_->SetTaskInputEnabled(false);
+        active_task_id_ = task_id;
+        std::cout << "[ChunkControl] received task=" << static_cast<int>(*active_task_id_) << std::endl;
+        BeginInference();
     }
 
     void EndChunkSession() {
+        uc_ptr_->SetTaskRunning(false);
         if (chunk_infer_) client_->CloseSession();
         action_controller_->EndSession();
         chunk_infer_ = request_inflight_ = false;
@@ -368,9 +341,10 @@ private:
     }
 
     void RunInfer() {
-        // 检查是否按下 v 停止
+        // 键盘 v 与 DDS 任务码 0 共用中止回位流程。
         const auto seq = uc_ptr_->GetUserCommand()->policy_replay_toggle_seq;
-        if (seq != last_replay_toggle_seq_) {
+        const bool stop_requested = uc_ptr_->TakeTaskStopRequest();
+        if (stop_requested || seq != last_replay_toggle_seq_) {
             last_replay_toggle_seq_ = seq;
             FinishInference(false);
             return;
@@ -384,7 +358,7 @@ private:
             FinishInference(false);
             return;
         }
-        if (/* active_task_id_ == 100 && */
+        if (/* active_task_id_ == types::TaskId::kVlaLongTask && */
             std::chrono::duration<double>(std::chrono::steady_clock::now() - task_start_time_).count() >= config_.long_task_timeout_s) {
             FinishInference(true);
             return;
@@ -404,7 +378,7 @@ private:
         if (request_inflight_ || !action_controller_->NeedsChunk()) return;
         VlaChunkRequest request;
         request.session_id = session_counter_;
-        request.action_code = active_task_id_;
+        request.action_code = static_cast<int>(*active_task_id_);
         request.control_tick = action_controller_->CurrentTick();
         request.measured = action_controller_->NormalizeAction(joint_pos_);
         request.arm_torque = joint_tau_.head<6>();
@@ -429,7 +403,7 @@ private:
 
     void RunReturn() {
         const float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - return_start_time_).count();
-        // const bool long_task = active_task_id_ == 100;
+        // const bool long_task = active_task_id_ == types::TaskId::kVlaLongTask;
         const float hold_s = 0.25f;
         const float settle_s = 1.f;
         const float gripper_goal = std::clamp(config_.prepared_pose(6), GripperLowerLimit(), GripperUpperLimit());
@@ -447,8 +421,8 @@ private:
         }
         SendHoldCommand(config_.prepared_pose);
         PublishTaskResult(task_success_);
-        std::cout << "[ChunkControl] task=" << active_task_id_ << " result=" << (task_success_ ? 1 : 0) << std::endl;
-        active_task_id_ = 0;
+        std::cout << "[ChunkControl] task=" << static_cast<int>(*active_task_id_) << " result=" << (task_success_ ? 1 : 0) << std::endl;
+        active_task_id_.reset();
         returning_ = false;
         last_replay_toggle_seq_ = uc_ptr_->GetUserCommand()->policy_replay_toggle_seq;
         std::cout << "[ChunkControl] return motion done\n";

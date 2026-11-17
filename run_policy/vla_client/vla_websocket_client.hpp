@@ -1,5 +1,6 @@
 #pragma once
 #include "../vla_data.h"
+#include "custom_types.h"
 #include <array>
 #include <memory>
 #include <optional>
@@ -13,7 +14,7 @@ namespace manipulator {
 struct VlaClientConfig {
     std::string host = "127.0.0.1";  // 当前使用数字 IP
     uint16_t port = 8001;
-    int action_code = 64;
+    int action_code = static_cast<int>(types::TaskId::kVlaTask64);
     int request_timeout_ms = 8000;
     double max_observation_age_s = 1.2;
     std::string prompt;  // 为空时采用服务端训练提示词
