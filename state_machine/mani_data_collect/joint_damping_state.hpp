@@ -6,7 +6,7 @@
 namespace manipulator {
 class JointDampingState : public StateBase {
 private:
-    float state_enter_time_, run_time_;
+    float time_record_, run_time_;
     VecXf kp_, kd_;
     MatXf joint_cmd_;
 
@@ -23,7 +23,7 @@ public:
 
     void OnEnter() {
         run_time_ = ri_ptr_->GetInterfaceTimeStamp();
-        state_enter_time_ = run_time_;
+        time_record_ = run_time_;
         msfb_.UpdateCurrentState(RobotMotionState::JointDamping);
     };
 
@@ -37,10 +37,21 @@ public:
     bool LoseControlJudge() { return false; }
 
     StateName GetNextStateName() {
-        if (run_time_ - state_enter_time_ < 3.) {
+        if(uc_ptr_->GetUserCommand()->safe_control_mode != 0){
+            if (run_time_ - time_record_ >= 3.) {
+                time_record_ = run_time_;
+            }
             return StateName::kJointDamping;
+        }else if(uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::JointDamping)){
+            if(run_time_ - time_record_ > 4.){ //保持4s的软急停状态
+                uc_ptr_->GetUserCommand()->target_mode = uint8_t(RobotMotionState::WaitingForStand);
+                return StateName::kIdle;
+            }
+            return StateName::kJointDamping;
+        }else{
+            uc_ptr_->GetUserCommand()->target_mode = uint8_t(RobotMotionState::WaitingForStand);
+            return StateName::kIdle;
         }
-        return StateName::kIdle;
     }
 };
 };  // namespace manipulator

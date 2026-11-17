@@ -46,6 +46,7 @@ enum RobotMotionState {
   RL2ControlMode = 7,
   Reset = 8,
   CarMove = 16,
+  ChunkControl = 17,
   Grasp,
 };
 
@@ -72,6 +73,7 @@ enum StateName {
   kRL2Control = 7,
   kReset = 8,
   kCarMove = 16,
+  kChunkControl = 17,
   kGrasp,
 };
 

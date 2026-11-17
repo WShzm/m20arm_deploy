@@ -83,14 +83,14 @@ find_package(Eigen3 REQUIRED NO_MODULE)
 find_package(Boost REQUIRED COMPONENTS system)
 find_package(Threads REQUIRED)
 find_package(OpenCV REQUIRED)
-find_package(realsense2 QUIET)
-if(realsense2_FOUND)
-    message(STATUS "RealSense2 found: ${realsense2_INCLUDE_DIR}")
-    include_directories(${realsense2_INCLUDE_DIR})
-    add_definitions(-DHAVE_REALSENSE2)
-else()
-    message(WARNING "RealSense2 NOT found — camera recording disabled")
-endif()
+# find_package(realsense2 QUIET)
+# if(realsense2_FOUND)
+#     message(STATUS "RealSense2 found: ${realsense2_INCLUDE_DIR}")
+#     include_directories(${realsense2_INCLUDE_DIR})
+#     add_definitions(-DHAVE_REALSENSE2)
+# else()
+#     message(WARNING "RealSense2 NOT found — camera recording disabled")
+# endif()
 find_package(HDF5 REQUIRED COMPONENTS CXX)
 find_package(drdds REQUIRED)
 find_package(log4cplus REQUIRED)
@@ -159,7 +159,7 @@ target_link_libraries(cm1_deploy
     ${XROBO_SDK_LIB} 
     ${HDF5_CXX_LIBRARIES}
     ${OpenCV_LIBS} 
-    ${realsense2_LIBRARY}
+    # ${realsense2_LIBRARY}
     ${drdds_LIBRARIES} 
     log4cplus
 )

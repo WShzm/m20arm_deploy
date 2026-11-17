@@ -49,7 +49,7 @@ class KeyboardInterface : public interface::UserCommandInterface {
     if (!data || data->data() != 1) {
       return;
     }
-    // 与键盘 'z' 置为 StandingUp 的状态一致（同Run()）。
+    // 与键盘 'z' 置为 ChunkControl 的状态一致（同Run()）。
     const uint8_t state = msfb_->GetCurrentState();
     if (state != uint8_t(types::RobotMotionState::WaitingForStand) &&
         state != uint8_t(types::RobotMotionState::StartDamping) &&
@@ -59,9 +59,9 @@ class KeyboardInterface : public interface::UserCommandInterface {
     }
     {
       std::lock_guard<std::mutex> lock(cmd_mutex_);
-      usr_cmd_->target_mode = uint8_t(types::RobotMotionState::StandingUp);
+      usr_cmd_->target_mode = uint8_t(types::RobotMotionState::ChunkControl);
     }
-    std::cout << "[AgentBridge] 收到/agent_start=1 -> StandingUp" << std::endl;
+    std::cout << "[AgentBridge] 收到/agent_start=1 -> ChunkControl" << std::endl;
   }
 
   void HandlerAgentResult(const std_msgs::msg::Int32* data) {
@@ -71,7 +71,7 @@ class KeyboardInterface : public interface::UserCommandInterface {
     // 与键盘 'd' 置为 Reset 的状态一致（同Run()）。
     const uint8_t state = msfb_->GetCurrentState();
     if (state != uint8_t(types::RobotMotionState::WaitingForStand) &&
-        state != uint8_t(types::RobotMotionState::StandingUp)) {
+        state != uint8_t(types::RobotMotionState::ChunkControl)) {
       return;
     }
     {
@@ -111,17 +111,17 @@ class KeyboardInterface : public interface::UserCommandInterface {
         switch (msfb_->GetCurrentState()) {
           case types::RobotMotionState::WaitingForStand:
             if (input == 'z') {
-              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::StandingUp);
+              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::ChunkControl);
             } else if(input == 'd') {
               usr_cmd_->target_mode = uint8_t(types::RobotMotionState::Reset);
             }
             break;
           case types::RobotMotionState::StartDamping:
             if (input == 'z') {
-              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::StandingUp);
+              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::ChunkControl);
             }
             break;
-          case types::RobotMotionState::StandingUp:
+          case types::RobotMotionState::ChunkControl:
             if (input == 'x') {
               usr_cmd_->target_mode = uint8_t(types::RobotMotionState::WaitingForStand);
             }
@@ -155,12 +155,12 @@ class KeyboardInterface : public interface::UserCommandInterface {
             break;
           case types::RobotMotionState::LieDown:
             if (input == 'z') {
-              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::StandingUp);
+              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::ChunkControl);
             }
             break;
           case types::RobotMotionState::Reset:
             if (input == 'z') {
-              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::StandingUp);
+              usr_cmd_->target_mode = uint8_t(types::RobotMotionState::ChunkControl);
             }else  if(input == 'x') {
               usr_cmd_->target_mode = uint8_t(types::RobotMotionState::WaitingForStand);
             }

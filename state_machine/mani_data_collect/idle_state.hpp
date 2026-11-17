@@ -58,10 +58,11 @@ public:
         if (uc_ptr_->GetUserCommand()->safe_control_mode != 0) {
             return StateName::kJointDamping;
         }
-        if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::StandingUp)) {
-            return StateName::kStandUp;
-        }
-        if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::Reset)) {
+        if(uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::JointDamping)){
+            return StateName::kJointDamping;
+        }else if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::ChunkControl)) {
+            return StateName::kChunkControl;
+        }else if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::Reset)) {
             return StateName::kReset;
         }
         return StateName::kIdle;

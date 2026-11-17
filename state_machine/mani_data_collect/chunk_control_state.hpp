@@ -1,5 +1,5 @@
-#ifndef VLA_STATE_HPP_
-#define VLA_STATE_HPP_
+#ifndef CHUNK_CONTROL_STATE_HPP_
+#define CHUNK_CONTROL_STATE_HPP_
 
 #include "state_base.h"
 #include "arm_control.h"
@@ -24,7 +24,7 @@
 #include <toml/toml.hpp>
 
 namespace manipulator {
-class VlaState : public StateBase {
+class ChunkControlState : public StateBase {
 private:
     static constexpr float kGripperKp = 1.5f;
     static constexpr float kGripperKd = 0.08f;
@@ -33,7 +33,7 @@ private:
     static constexpr float kGravityFfLimitNm = 30.0f;
     static constexpr float kLimitMargin = 0.20f;
 
-    struct VlaConfig {
+    struct ChunkControlConfig {
         VecXf prepared_pose;
         VlaClientConfig client;
         VlaObservationConfig observation;
@@ -47,7 +47,7 @@ private:
     bool chunk_infer_ = false;  // 正在执行chunk
     bool returning_ = false;    // 正在回位
 
-    VlaConfig config_;
+    ChunkControlConfig config_;
     std::unique_ptr<VlaActionController> action_controller_;
     VlaObservationSources observation_sources_;
     std::unique_ptr<VlaWebSocketClient> client_;
@@ -111,7 +111,7 @@ public:
         config_.observation.max_sync_s = toml::find<int>(data, "camera", "max_sync_ms") / 1000.0;
     }
     
-    VlaState(const RobotName& robot_name, const std::string& state_name, std::shared_ptr<ControllerData> data_ptr)
+    ChunkControlState(const RobotName& robot_name, const std::string& state_name, std::shared_ptr<ControllerData> data_ptr)
     : StateBase(robot_name, state_name, data_ptr) {
         LoadConfig();
 
@@ -132,16 +132,16 @@ public:
         observation_sources_.body = std::make_shared<interface::M20HardwareInterface>();
         client_ = std::make_unique<VlaWebSocketClient>(config_.client, config_.observation, observation_sources_);
         task_result_pub_ = std::make_unique<ChannelStdMsgInt32>("/atomic_task_result", 0);
-        task_sub_ = std::make_unique<ChannelStdMsgInt32>(std::bind(&VlaState::HandleTask, this, std::placeholders::_1), "/atomic_action_kind", 0);
+        task_sub_ = std::make_unique<ChannelStdMsgInt32>(std::bind(&ChunkControlState::HandleTask, this, std::placeholders::_1), "/atomic_action_kind", 0);
         
-        std::cout << "[VLA] configured prepared_pose=" << config_.prepared_pose.transpose()
+        std::cout << "[ChunkControl] configured prepared_pose=" << config_.prepared_pose.transpose()
                   << " prepare=" << kPrepareDurationS << "s"
                   << " return=" << kReturnDurationS << "s"
                   << " gravity_ff_limit=" << kGravityFfLimitNm << "Nm"
                   << std::endl;
     }
 
-    ~VlaState() {
+    ~ChunkControlState() {
         DisableTaskInput();
         task_sub_.reset();
     }
@@ -158,7 +158,7 @@ public:
             gripper_hold_pos_ = std::clamp(joint_pos_(6), GripperLowerLimit(), GripperUpperLimit());
         } else {
             gripper_hold_pos_ = joint_pos_(6);
-            std::cout << "[VLA OnEnter] gripper feedback outside range; holding measured q7 instead.\n";
+            std::cout << "[ChunkControl OnEnter] gripper feedback outside range; holding measured q7 instead.\n";
         }
 
         motion_blocked_ = !ArmJointsWithinLimits();
@@ -166,14 +166,14 @@ public:
             if (uc_ptr_ && uc_ptr_->GetUserCommand()) {
                 uc_ptr_->GetUserCommand()->safe_control_mode = 3;
             }
-            std::cout << "[VLA SAFETY] arm feedback out of joint limits; prepare motion blocked.\n";
+            std::cout << "[ChunkControl SAFETY] arm feedback out of joint limits; prepare motion blocked.\n";
         }
 
         last_replay_toggle_seq_ = uc_ptr_->GetUserCommand()->policy_replay_toggle_seq;
         returning_ = false;
         prepare_start_time_ = run_time_;
-        StateBase::msfb_.UpdateCurrentState(RobotMotionState::StandingUp);
-        std::cout << "[VLA] prepare start=" << joint_pos_init_.transpose()
+        StateBase::msfb_.UpdateCurrentState(RobotMotionState::ChunkControl);
+        std::cout << "[ChunkControl] prepare start=" << joint_pos_init_.transpose()
                   << " q_goal=" << config_.prepared_pose.transpose() << std::endl;
     }
 
@@ -203,13 +203,15 @@ public:
         if (uc_ptr_->GetUserCommand()->safe_control_mode != 0) {
             return StateName::kJointDamping;
         }
-        if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::WaitingForStand)) {
+
+        if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::JointDamping)) {
+            return StateName::kJointDamping;
+        }else if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::WaitingForStand)) {
             return StateName::kIdle;
-        }
-        if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::Reset)) {
+        } else if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::Reset)) {
             return StateName::kReset;
         }
-        return StateName::kStandUp;
+        return StateName::kChunkControl;
     }
 
 private:
@@ -312,7 +314,7 @@ private:
         action_controller_->BeginSession(++session_counter_, run_time_, joint_pos_);
         client_->OpenSession(session_counter_);
         request_inflight_ = false;
-        std::cout << "[VLA] inference session=" << session_counter_ << std::endl;
+        std::cout << "[ChunkControl] inference session=" << session_counter_ << std::endl;
     }
 
     void RunPrepare() {
@@ -326,7 +328,7 @@ private:
             std::lock_guard<std::mutex> lock(task_mutex_);
             accepting_task_ = true;
         }
-        std::cout << "[VLA] prepare motion done\n";
+        std::cout << "[ChunkControl] prepare motion done\n";
     }
 
     void RunIdle() {
@@ -334,7 +336,7 @@ private:
         const int task_id = TakeTaskRequest();
         if (task_id) {
             active_task_id_ = task_id;
-            std::cout << "[VLA] received task=" << active_task_id_ << std::endl;
+            std::cout << "[ChunkControl] received task=" << active_task_id_ << std::endl;
         }
         const auto seq = uc_ptr_->GetUserCommand()->policy_replay_toggle_seq;
         if (seq == last_replay_toggle_seq_) return;
@@ -361,7 +363,7 @@ private:
         return_start_time_ = std::chrono::steady_clock::now();
         return_start_q_ = joint_pos_;
         SendHoldCommand(return_start_q_);
-        std::cout << "[VLA] return start=" << return_start_q_.transpose()
+        std::cout << "[ChunkControl] return start=" << return_start_q_.transpose()
                   << " goal=" << config_.prepared_pose.transpose() << std::endl;
     }
 
@@ -377,7 +379,7 @@ private:
         const double now = run_time_;
         const auto control = action_controller_->Update(now, joint_pos_, client_->TakeChunk());
         if (control.chunk_received) request_inflight_ = false;
-        if (!control.error.empty()) std::cout << "[VLA] control: " << control.error << '\n';
+        if (!control.error.empty()) std::cout << "[ChunkControl] control: " << control.error << '\n';
         if (control.status == VlaControlStatus::kFault) {
             FinishInference(false);
             return;
@@ -445,13 +447,13 @@ private:
         }
         SendHoldCommand(config_.prepared_pose);
         PublishTaskResult(task_success_);
-        std::cout << "[VLA] task=" << active_task_id_ << " result=" << (task_success_ ? 1 : 0) << std::endl;
+        std::cout << "[ChunkControl] task=" << active_task_id_ << " result=" << (task_success_ ? 1 : 0) << std::endl;
         active_task_id_ = 0;
         returning_ = false;
         last_replay_toggle_seq_ = uc_ptr_->GetUserCommand()->policy_replay_toggle_seq;
-        std::cout << "[VLA] return motion done\n";
+        std::cout << "[ChunkControl] return motion done\n";
     }
 };
 };  // namespace manipulator
 
-#endif  // VLA_STATE_HPP_
+#endif  // CHUNK_CONTROL_STATE_HPP_

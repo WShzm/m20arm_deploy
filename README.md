@@ -17,7 +17,7 @@ make install
 
 仿真将 `BUILD_SIM` 改为 `ON`。`BUILD_PLATFORM` 可指定 `arm` 或 `x86`，默认自动检测。
 
-主要依赖：Eigen3、Boost.System、OpenCV、Pinocchio、HDF5、drdds、log4cplus 及工程第三方库；仿真需要 MuJoCo。RealSense SDK 为可选依赖，当前 VLA 使用图像话题。
+主要依赖：Eigen3、Boost.System、OpenCV、Pinocchio、HDF5、drdds、log4cplus 及工程第三方库；仿真需要 MuJoCo。RealSense SDK 为可选依赖，当前 ChunkControl 使用图像话题。
 
 默认安装到 `build/install`，使用 Makefile 时也可执行 `cd build && make install`。普通编译不执行安装，可将整个 `install` 目录复制到目标机器：
 
@@ -38,40 +38,40 @@ install/
 2. 启动相机：
 
    ```bash
-   export FRONT_CAMERA_SERIAL="实际的前视相机序列号"
    bash scripts/run_realsense_triple.sh
    ```
 
-   默认三路彩色图像为 640×480、30 Hz，深度关闭。全局、腕部序列号可用 `GLOBAL_CAMERA_SERIAL`、`WRIST_CAMERA_SERIAL` 覆盖。
+   默认三路彩色图像为 640×480、30 Hz，深度关闭。
 3. 启动 `cm1_deploy`，按 `z`，等待 `prepare motion done`，再按 `v` 推理；再次按 `v` 停止并回位，两次按键间隔超过 1.5 秒。
 
 `main.cpp` 当前使用键盘、DDS domain 0 和网卡 `eno1`，部署时确认网卡配置。
 
 | 按键 | 功能 |
 |---|---|
-| `z` | 从 Reset / Idle 进入 VLA，抬臂 |
+| `z` | 从 Reset / Idle 进入 ChunkControl，抬臂 |
 | `v` | 开始推理 / 停止并回位 |
-| `d` | 从 VLA 切到 Reset，收臂 |
-| `x` | 从 Reset / VLA 切到 Idle |
+| `d` | 从 ChunkControl 切到 Reset，收臂 |
+| `x` | 从 Reset / ChunkControl 切到 Idle |
+| `r` | 从任意状态请求关节阻尼，结束后进入 Idle |
 
 ## 状态机
 
 ```mermaid
 graph TD
     Start[程序启动] --> Reset
-    Reset -- "z / StandingUp" --> VLA[VlaState]
+    Reset -- "z / ChunkControl" --> ChunkControl[ChunkControlState]
     Reset -- "x / WaitingForStand" --> Idle
-    Idle -- "z / StandingUp" --> VLA
+    Idle -- "z / ChunkControl" --> ChunkControl
     Idle -- "d / Reset" --> Reset
-    VLA -- "x / WaitingForStand" --> Idle
-    VLA -- "d / Reset" --> Reset
-    Reset -- "安全模式" --> JointDamping
-    Idle -- "安全模式" --> JointDamping
-    VLA -- "安全模式" --> JointDamping
-    JointDamping -- "约 3 秒后" --> Idle
+    ChunkControl -- "x / WaitingForStand" --> Idle
+    ChunkControl -- "d / Reset" --> Reset
+    Reset -- "r / 安全模式" --> JointDamping
+    Idle -- "r / 安全模式" --> JointDamping
+    ChunkControl -- "r / 安全模式" --> JointDamping
+    JointDamping -- "至少 3 秒且安全模式解除" --> Idle
 ```
 
-Reset 收臂并保持；Idle 仅提供重力补偿；JointDamping 提供阻尼。VlaState 内部流程：
+Reset 收臂并保持；Idle 仅提供重力补偿；JointDamping 提供阻尼。ChunkControlState 内部流程：
 
 ```mermaid
 graph LR

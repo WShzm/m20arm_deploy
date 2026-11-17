@@ -111,15 +111,15 @@ public:
         if (uc_ptr_->GetUserCommand()->safe_control_mode != 0) {
             return StateName::kJointDamping;
         }
-        double elapsed = std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - enter_time_).count();
-        // if (elapsed < hold_duration_ + init_duration_ + 1.0) {
-        //  return StateName::kReset;
-        // }
-        // return StateName::kIdle;
-        const uint8_t mode = uc_ptr_->GetUserCommand()->target_mode;
-        if (mode == uint8_t(RobotMotionState::StandingUp)) return StateName::kStandUp;
-        if (mode == uint8_t(RobotMotionState::WaitingForStand)) return StateName::kIdle;
+
+        if(uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::JointDamping)){
+            return StateName::kJointDamping;
+        }else if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::ChunkControl)) {
+            return StateName::kChunkControl;
+        }else if (uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::WaitingForStand)){
+            return StateName::kIdle;
+        } 
+
         return StateName::kReset;
 
     }

@@ -4,7 +4,7 @@
 #include "idle_state.hpp"
 #include "reset_state.hpp"
 #include "joint_damping_state.hpp"
-#include "vla_state.hpp"
+#include "chunk_control_state.hpp"
 #include "state_base.h"
 #include "state_machine_base.h"
 
@@ -27,7 +27,7 @@ class ManipulatorStateMachine : public StateMachineBase {
  private:
   std::shared_ptr<StateBase> idle_controller_;
   std::shared_ptr<StateBase> reset_controller_;
-  std::shared_ptr<StateBase> vla_controller_;
+  std::shared_ptr<StateBase> chunk_controller_;
   std::shared_ptr<StateBase> joint_damping_controller_;
 
  public:
@@ -92,7 +92,7 @@ class ManipulatorStateMachine : public StateMachineBase {
     du_ptr_->SetUserCommandInfaceSource(uc_ptr_);
     idle_controller_ = std::make_shared<IdleState>(robot_name_, "idle_state", data_ptr);
     reset_controller_ = std::make_shared<ResetState>(robot_name_, "reset_state", data_ptr);
-    vla_controller_ = std::make_shared<VlaState>(robot_name_, "vla_state", data_ptr);
+    chunk_controller_ = std::make_shared<ChunkControlState>(robot_name_, "chunk_control", data_ptr);
     joint_damping_controller_ = std::make_shared<JointDampingState>(robot_name_, "joint_damping", data_ptr);
 
     // current_controller_ = idle_controller_;
@@ -130,8 +130,8 @@ class ManipulatorStateMachine : public StateMachineBase {
       case StateName::kIdle: {
         return idle_controller_;
       }
-      case StateName::kStandUp: {
-        return vla_controller_;
+      case StateName::kChunkControl: {
+        return chunk_controller_;
       }
       case StateName::kJointDamping: {
         return joint_damping_controller_;
