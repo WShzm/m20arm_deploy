@@ -168,3 +168,7 @@ if (BUILD_SIM)
   message("build simulation")
   target_link_libraries(cm1_deploy mujoco::mujoco GL glfw)
 endif()
+
+install(TARGETS cm1_deploy RUNTIME DESTINATION bin)
+install(FILES config/config.toml config/log.properties DESTINATION config)
+install(DIRECTORY model/CM1 DESTINATION model)

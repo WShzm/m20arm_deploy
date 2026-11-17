@@ -49,7 +49,7 @@ class StateMachineBase {
     std::filesystem::path current_path = std::filesystem::current_path();
     std::filesystem::path parent_path = current_path.parent_path();
     std::filesystem::path log_path = parent_path / "log";
-    std::filesystem::path log_config_path = log_path / "conf" / "log.properties";
+    std::filesystem::path log_config_path = parent_path / "config" / "log.properties";
     DrLogger::initialize("K7", log_path.string(), log_config_path.string());
   }
 

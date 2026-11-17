@@ -7,26 +7,30 @@ CM1 机械臂 C++ 部署程序。通过 DRDDS 接收机器人状态和三路 ROS
 在工程根目录执行：
 
 ```bash
-cmake -S . -B build -DBUILD_SIM=OFF
-cmake --build build -j4
-./build/cm1_deploy
+mkdir -p build && cd build
+cmake ..
+make -j4
+# 生成可安装目录复制到目标机器
+make install
+./install/bin/cm1_deploy
 ```
 
 仿真将 `BUILD_SIM` 改为 `ON`。`BUILD_PLATFORM` 可指定 `arm` 或 `x86`，默认自动检测。
 
 主要依赖：Eigen3、Boost.System、OpenCV、Pinocchio、HDF5、drdds、log4cplus 及工程第三方库；仿真需要 MuJoCo。RealSense SDK 为可选依赖，当前 VLA 使用图像话题。
 
-程序启动时将工作目录切到可执行文件所在目录。部署需保留以下结构，不能只复制可执行文件：
+默认安装到 `build/install`，使用 Makefile 时也可执行 `cd build && make install`。普通编译不执行安装，可将整个 `install` 目录复制到目标机器：
 
 ```text
-工程目录/
-├── build/cm1_deploy
-├── config/config.toml
-├── model/CM1/       # URDF、MJCF 及关联资源
-└── third_party/    # 运行所需动态库
+install/
+├── bin/cm1_deploy
+├── config/
+│   ├── config.toml
+│   └── log.properties
+└── model/CM1/      # URDF、MJCF 及关联资源
 ```
 
-URDF 使用 `../model/CM1/urdf/CM1.urdf`，不包含编译机器的绝对路径。模型参数位于顶层 CMake，修改后重新构建；TOML 修改后重启生效。
+程序启动时将工作目录切到可执行文件所在目录，读取 `../config` 和 `../model/CM1`，日志运行时生成在 `../log`。目标机器需已有运行依赖库。模型参数位于顶层 CMake，修改后重新构建；TOML 修改后重启生效。部署包配置位于 `install/config`。
 
 ## 实机操作
 

@@ -85,7 +85,11 @@ endif()
 
 
 SET(DEB_NAME cm1_deploy)
-SET(CMAKE_INSTALL_PREFIX "/home/ysc/dros/cm1_deploy")
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT
+   OR CMAKE_INSTALL_PREFIX STREQUAL "/usr/local"
+   OR CMAKE_INSTALL_PREFIX STREQUAL "/home/ysc/dros/cm1_deploy")
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/install" CACHE PATH "安装目录" FORCE)
+endif()
 
 set(CPACK_PACKAGING_INSTALL_PREFIX ${CMAKE_INSTALL_PREFIX})
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/interface/deb_pack/change_log.md VERSION_FILE)
@@ -135,7 +139,7 @@ add_compile_definitions(
   #  package_id int类型
   # #  PACKAGE_ID="${PACKAGE_ID}"
    )
-SET(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_CURRENT_SOURCE_DIR}/interface/deb_pack/postinst")
+# SET(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_CURRENT_SOURCE_DIR}/interface/deb_pack/postinst")
 set(CPACK_DEBIAN_PACKAGE_VERSION "${CPACK_PACKAGE_VERSION}")
 set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}.v${CPACK_PACKAGE_VERSION}+${GIT_COMMIT_SHORT}${BRANCH_TYPE}.${CPACK_DEBIAN_PACKAGE_ARCHITECTURE}.${CURRENT_TIME}")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${CPACK_PACKAGE_NAME} Project built using CMake. Pushed v${CPACK_PACKAGE_VERSION} on ${GIT_COMMIT_DATE}((${CURRENT_TIME_UNIX})) on branch ${CURRENT_GIT_BRANCH}(${GIT_COMMIT_SHORT})")
@@ -146,8 +150,8 @@ set(CPACK_GENERATOR "DEB")
 
 INCLUDE(CPack)
 
-install(DIRECTORY ./policy ./interface/deb_pack/lib ./interface/deb_pack/scripts DESTINATION ${CMAKE_INSTALL_PREFIX})
-install(DIRECTORY ./interface/deb_pack/log ./interface/deb_pack/data DESTINATION ${CMAKE_INSTALL_PREFIX})
-install(FILES ./interface/deb_pack/change_log.md DESTINATION ${CMAKE_INSTALL_PREFIX})
-install(FILES ./log/conf/log.properties DESTINATION ${CMAKE_INSTALL_PREFIX}/log/conf)
-# install(FILES third_party/onnxruntime/arm/lib/* DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/onnxruntime)
+# install(DIRECTORY ./policy ./interface/deb_pack/lib ./interface/deb_pack/scripts DESTINATION ${CMAKE_INSTALL_PREFIX})
+# install(DIRECTORY ./interface/deb_pack/log ./interface/deb_pack/data DESTINATION ${CMAKE_INSTALL_PREFIX})
+# install(FILES ./interface/deb_pack/change_log.md DESTINATION ${CMAKE_INSTALL_PREFIX})
+# install(FILES ./log/conf/log.properties DESTINATION ${CMAKE_INSTALL_PREFIX}/log/conf)
+# # install(FILES third_party/onnxruntime/arm/lib/* DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/onnxruntime)
