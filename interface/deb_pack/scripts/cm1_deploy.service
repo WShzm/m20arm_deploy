@@ -1,10 +1,10 @@
 [Unit]
-Description=cm1_deploy
+Description=m20arm_deploy
 After=network.target
 
 [Service]
 Type=simple
-ExecStart=/home/ysc/dros/cm1_deploy/scripts/run.sh
+ExecStart=/home/ysc/dros/m20arm_deploy/scripts/run.sh
 
 [Install]
 WantedBy=network.target

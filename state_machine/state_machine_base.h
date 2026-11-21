@@ -45,11 +45,11 @@ class StateMachineBase {
 
  public:
   StateMachineBase(const RobotType& robot_type) : robot_type_(robot_type), state_logger("State"), error_logger("Error") {
-    // DrLogger::initialize("CR1", "../log/", "/home/ysc/cm1_deploy/log/conf/log.properties");
+    // DrLogger::initialize("CR1", "../log/", "/home/ysc/m20arm_deploy/log/conf/log.properties");
     std::filesystem::path current_path = std::filesystem::current_path();
     std::filesystem::path log_path = current_path / "log";
     std::filesystem::path log_config_path = current_path.parent_path() / "config" / "log.properties";
-    DrLogger::initialize("cm1_deploy", log_path.string(), log_config_path.string());
+    DrLogger::initialize("m20arm_deploy", log_path.string(), log_config_path.string());
   }
 
   virtual ~StateMachineBase() {}

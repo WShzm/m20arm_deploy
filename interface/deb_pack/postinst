@@ -1,9 +1,9 @@
 #!/bin/bash
 
-sudo chmod +x /home/ysc/dros/cm1_deploy/scripts/run.sh
-sudo cp /home/ysc/dros/cm1_deploy/scripts/cm1_deploy.service /lib/systemd/system/
+sudo chmod +x /home/ysc/dros/m20arm_deploy/scripts/run.sh
+sudo cp /home/ysc/dros/m20arm_deploy/scripts/m20arm_deploy.service /lib/systemd/system/
 
 systemctl daemon-reload
 
-systemctl enable cm1_deploy.service
-systemctl restart cm1_deploy.service
+systemctl enable m20arm_deploy.service
+systemctl restart m20arm_deploy.service

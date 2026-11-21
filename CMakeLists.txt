@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
 
-project(cm1_deploy)
+project(m20arm_deploy)
 
 set(CMAKE_BUILD_TYPE Release)
 # set(CMAKE_BUILD_TYPE Debug)
@@ -150,9 +150,9 @@ target_include_directories(vla_client PRIVATE ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(vla_client PUBLIC interface Boost::system Threads::Threads Eigen3::Eigen ${OpenCV_LIBS})
 target_compile_options(vla_client PRIVATE -Wall -Wextra -Wpedantic)
 
-add_executable(cm1_deploy main.cpp ${STATE_MACHINE_SRC} ${UTILS_SRC})
+add_executable(m20arm_deploy main.cpp ${STATE_MACHINE_SRC} ${UTILS_SRC})
 
-target_link_libraries(cm1_deploy
+target_link_libraries(m20arm_deploy
     vla_client interface manipulation -lpthread -lm -lrt -ldl -lstdc++
     onnxruntime
     ${core_libs} 
@@ -166,9 +166,9 @@ target_link_libraries(cm1_deploy
 
 if (BUILD_SIM)
   message("build simulation")
-  target_link_libraries(cm1_deploy mujoco::mujoco GL glfw)
+  target_link_libraries(m20arm_deploy mujoco::mujoco GL glfw)
 endif()
 
-install(TARGETS cm1_deploy RUNTIME DESTINATION bin)
+install(TARGETS m20arm_deploy RUNTIME DESTINATION bin)
 install(FILES config/config.toml config/log.properties DESTINATION config)
 install(DIRECTORY model/CM1 DESTINATION model)

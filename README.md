@@ -1,4 +1,4 @@
-# cm1_deploy
+# m20arm_deploy
 
 CM1 机械臂 C++ 部署程序。通过 DRDDS 接收机器人状态和三路 ROS2 图像，通过 WebSocket 请求 OpenPI 服务，在本地合并、插值并执行动作 chunk。
 
@@ -12,7 +12,7 @@ cmake ..
 make -j4
 # 生成可安装目录复制到目标机器
 make install
-./install/bin/cm1_deploy
+./install/bin/m20arm_deploy
 ```
 
 仿真将 `BUILD_SIM` 改为 `ON`。`BUILD_PLATFORM` 可指定 `arm` 或 `x86`，默认自动检测。
@@ -23,7 +23,7 @@ make install
 
 ```text
 install/
-├── bin/cm1_deploy
+├── bin/m20arm_deploy
 ├── config/
 │   ├── config.toml
 │   └── log.properties
@@ -42,7 +42,7 @@ install/
    ```
 
    默认三路彩色图像为 640×480、30 Hz，深度关闭。
-3. 启动 `cm1_deploy`，按 `z`，等待 `prepare motion done`，再按 `v` 推理；再次按 `v` 停止并回位，两次按键间隔超过 1.5 秒。
+3. 启动 `m20arm_deploy`，按 `z`，等待 `prepare motion done`，再按 `v` 推理；再次按 `v` 停止并回位，两次按键间隔超过 1.5 秒。
 
 `main.cpp` 当前使用键盘、DDS domain 0 和网卡 `eno1`，部署时确认网卡配置。
 

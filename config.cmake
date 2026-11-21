@@ -84,10 +84,10 @@ else()
 endif()
 
 
-SET(DEB_NAME cm1_deploy)
+SET(DEB_NAME m20arm_deploy)
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT
    OR CMAKE_INSTALL_PREFIX STREQUAL "/usr/local"
-   OR CMAKE_INSTALL_PREFIX STREQUAL "/home/ysc/dros/cm1_deploy")
+   OR CMAKE_INSTALL_PREFIX STREQUAL "/home/ysc/dros/m20arm_deploy")
     set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/install" CACHE PATH "安装目录" FORCE)
 endif()
 

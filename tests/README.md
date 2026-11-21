@@ -26,7 +26,7 @@ python3 tests/mock_chunk_server.py
 确认 `config/config.toml` 中 `host = "127.0.0.1"`，另开终端从工程根目录执行：
 
 ```bash
-./build_sim/cm1_deploy
+./build_sim/m20arm_deploy
 ```
 
 按 `z`，等待 `prepare motion done` 后按 `v`。再次按 `v` 停止并回位，两次按键间隔超过 1.5 秒。当前默认 65 秒自动结束，回位后保持准备姿态。服务端按 Ctrl+C 退出。
