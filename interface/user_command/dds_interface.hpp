@@ -59,8 +59,10 @@ private:
             case TaskId::kVlaTask65:
             case TaskId::kVlaLongTask:
                 SubmitTask(task_id);
+                std::cout << "[DDS] task_id=" << int(task_id) << std::endl;
                 break;
             default:
+                std::cout << "[DDS] 不支持的状态码=" << int(task_id) << std::endl;
                 break;
         }
     }

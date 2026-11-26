@@ -3,7 +3,6 @@
 
 #include "custom_types.h"
 #include "user_command_interface.h"
-#include "drdds/core/drdds_core.h"
 #include "basic_function.hpp"
 #include <cstdio>
 #include <functional>
@@ -18,11 +17,6 @@ class KeyboardInterface : public interface::UserCommandInterface {
   bool start_thread_flag_;
   std::thread keyboard_thread_;
 
-  // 用于串行化 DDS 回调与键盘线程对 target_mode 的写入。
-  std::mutex cmd_mutex_;
-  std::unique_ptr<ChannelInt32> agent_start_sub_;
-  std::unique_ptr<ChannelInt32> agent_result_sub_;
-
  public:
   KeyboardInterface(types::RobotName robot_name) : UserCommandInterface(robot_name) {
     std::cout << "Using Keyboard Command Interface" << std::endl;
@@ -32,10 +26,6 @@ class KeyboardInterface : public interface::UserCommandInterface {
 
   void Start() {
     std::memset(usr_cmd_, 0, sizeof(types::UserCommand));
-    agent_start_sub_ = std::make_unique<ChannelInt32>(
-        std::bind(&KeyboardInterface::HandlerAgentStart, this, std::placeholders::_1), "/agent_start", 0);
-    agent_result_sub_ = std::make_unique<ChannelInt32>(
-        std::bind(&KeyboardInterface::HandlerAgentResult, this, std::placeholders::_1), "/agent_result", 0);
     start_thread_flag_ = true;
     keyboard_thread_ = std::thread(std::bind(&KeyboardInterface::Run, this));
   }
@@ -45,41 +35,6 @@ class KeyboardInterface : public interface::UserCommandInterface {
   types::UserCommand* GetUserCommand() { return usr_cmd_; }
 
  private:
-  void HandlerAgentStart(const std_msgs::msg::Int32* data) {
-    if (!data || data->data() != 1) {
-      return;
-    }
-    // 与键盘 'z' 置为 ChunkControl 的状态一致（同Run()）。
-    const uint8_t state = msfb_->GetCurrentState();
-    if (state != uint8_t(types::RobotMotionState::WaitingForStand) &&
-        state != uint8_t(types::RobotMotionState::StartDamping) &&
-        state != uint8_t(types::RobotMotionState::LieDown) &&
-        state != uint8_t(types::RobotMotionState::Reset)) {
-      return;
-    }
-    {
-      std::lock_guard<std::mutex> lock(cmd_mutex_);
-      usr_cmd_->target_mode = uint8_t(types::RobotMotionState::ChunkControl);
-    }
-    std::cout << "[AgentBridge] 收到/agent_start=1 -> ChunkControl" << std::endl;
-  }
-
-  void HandlerAgentResult(const std_msgs::msg::Int32* data) {
-    if (!data || data->data() != 1) {
-      return;
-    }
-    // 与键盘 'd' 置为 Reset 的状态一致（同Run()）。
-    const uint8_t state = msfb_->GetCurrentState();
-    if (state != uint8_t(types::RobotMotionState::WaitingForStand) &&
-        state != uint8_t(types::RobotMotionState::ChunkControl)) {
-      return;
-    }
-    {
-      std::lock_guard<std::mutex> lock(cmd_mutex_);
-      usr_cmd_->target_mode = uint8_t(types::RobotMotionState::Reset);
-    }
-    std::cout << "[AgentBridge] 收到/agent_result=1 -> Reset" << std::endl;
-  }
 
   void Run() {
     struct termios oldt, newt;
@@ -99,8 +54,6 @@ class KeyboardInterface : public interface::UserCommandInterface {
       // std::cout << "time: " << usr_cmd_->time_stamp << std::endl;
       usr_cmd_->time_stamp = GetCurrentTimeStamp();
       if (read(STDIN_FILENO, &input, 1) != -1) {
-        // 与 DDS 回调（另一个输入源）串行化命令写入。
-        std::lock_guard<std::mutex> lock(cmd_mutex_);
         double current_time = GetCurrentTimeStamp();
         // std::cout << "input: " << input << std::endl;
         if (input == 'r') {
