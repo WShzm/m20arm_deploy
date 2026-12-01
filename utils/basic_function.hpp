@@ -15,6 +15,85 @@
 
 using namespace types;
 
+class TimeTool {
+private:
+    int tfd;    /**< Timer descriptor.*/
+    int efd;    /**< Epoll descriptor.*/
+    int fds, ret; /**< Variables used to initialize the timer.*/
+    uint64_t value; /**< Variables used to initialize the timer.*/
+    struct epoll_event ev, *evptr; /**< Variables used to initialize the timer.*/
+    struct itimerspec time_intv;  /**< Variables used to initialize the timer.*/
+public:
+    timespec system_time; /**< A class for accurately obtaining time.*/
+    /**
+    * @brief Initialize timer, input cycle(ms).
+    * @param Cycle time unit: ms
+    */
+    void time_init(int ms) {
+        tfd = timerfd_create(CLOCK_MONOTONIC, 0);   //创建定时器
+        if (tfd == -1) {
+            printf("create timer fd fail \r\n");
+        }
+        time_intv.it_value.tv_sec = 0; //设定2s超时
+        time_intv.it_value.tv_nsec = 1000 * 1000 * ms;
+        time_intv.it_interval.tv_sec = time_intv.it_value.tv_sec;   //每隔2s超时
+        time_intv.it_interval.tv_nsec = time_intv.it_value.tv_nsec;
+
+        printf("timer start ...\n");
+        timerfd_settime(tfd, 0, &time_intv, NULL);  //启动定时器
+
+        efd = epoll_create1(0); //创建epoll实例
+        if (efd == -1) {
+            printf("create epoll fail \r\n");
+            close(tfd);
+        }
+
+        evptr = (struct epoll_event *) calloc(1, sizeof(struct epoll_event));
+        if (evptr == NULL) {
+            printf("epoll event calloc fail \r\n");
+            close(tfd);
+            close(efd);
+        }
+
+        ev.data.fd = tfd;
+        ev.events = EPOLLIN;    //监听定时器读事件，当定时器超时时，定时器描述符可读。
+        epoll_ctl(efd, EPOLL_CTL_ADD, tfd, &ev); //添加到epoll监听队列中
+    }
+
+    /**
+    * @brief Acquire interrupt signal
+    * @return 1:Enter interrupt 0:no
+    */
+    int time_interrupt() {
+        fds = epoll_wait(efd, evptr, 1, -1);    //阻塞监听，直到有事件发生
+        if (evptr[0].events & EPOLLIN) {
+            ret = read(evptr->data.fd, &value, sizeof(uint64_t));
+            if (ret == -1) {
+                printf("read return 1 -1, errno :%d \r\n", errno);
+                return 1;
+            }
+        }
+        return 0;
+    } /**< Acquire interrupt signal.*/
+
+    /**
+    * @brief How long has it been
+    * @param Initial time
+    */
+    double get_now_time(double start_time) {
+        clock_gettime(1, &system_time);
+        return system_time.tv_sec + system_time.tv_nsec / 1e9 - start_time;
+    }
+
+    /**
+    * @brief Get current time
+    */
+    double get_start_time() {
+        clock_gettime(1, &system_time);
+        return system_time.tv_sec + system_time.tv_nsec / 1e9;
+    } /**< Get start time.*/
+};
+
 inline float Deg2Rad(float deg) { return deg / 180.f * M_PI; }
 
 inline float Rad2Deg(float rad) { return rad / M_PI * 180.; }

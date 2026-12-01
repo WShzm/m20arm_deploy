@@ -13,6 +13,8 @@
 #define STATE_MACHINE_BASE_H_
 
 #include <bitset>
+#include <cmath>
+#include "basic_function.hpp"
 #include "state_base.h"
 #include "safe_controller.h"
 #include "motion_data_upload.hpp"
@@ -24,6 +26,8 @@
 class StateMachineBase {
  private:
   DrLogger state_logger, error_logger;
+  double _dt = 0.001;
+  TimeTool set_timer{};
 
  public:
   const RobotType robot_type_;
@@ -57,12 +61,10 @@ class StateMachineBase {
   virtual void Start() = 0;
 
   virtual void Run() {
-    int cnt = 0;
+    set_timer.time_init(std::floor(_dt * 1e3 + 1e-8));
     while (true) {
-      cnt++;
-      ri_ptr_->RefreshRobotData();
-      // std::cout<<ri_ptr_->GetInterfaceTimeStamp()<<std::endl;
-      if (ri_ptr_->GetInterfaceTimeStamp() != time_record_) {
+      if (!set_timer.time_interrupt()) {
+        ri_ptr_->RefreshRobotData();
         time_record_ = ri_ptr_->GetInterfaceTimeStamp();
         current_controller_->Run();
         // if(current_controller_->LoseControlJudge()) next_state_name_ = StateName::kJointDamping;
@@ -83,11 +85,7 @@ class StateMachineBase {
         ds_ptr_->InsertScopeData(1, StateBase::msfb_.GetCurrentGait());
         ds_ptr_->InsertScopeData(2, sc_ptr_->GetErrorCode());
         ds_ptr_->InsertScopeData(3, uc_ptr_->GetUserCommand()->target_gait);
-      }
-      std::this_thread::sleep_for(std::chrono::microseconds(500));  // 休眠500us
-      if (cnt % 2 == 0) {
-        // if (sc_ptr_->GetErrorCode() > 0) {
-        LogRecord();  //wdh 原来是2000Hz
+        LogRecord();
       }
     }
   }
