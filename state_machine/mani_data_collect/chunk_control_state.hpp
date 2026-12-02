@@ -12,12 +12,15 @@
 #include "drdds/core/drdds_core.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 
@@ -52,7 +55,14 @@ private:
     VlaObservationSources observation_sources_;
     std::unique_ptr<VlaWebSocketClient> client_;
     std::unique_ptr<ChannelStdMsgInt32> task_result_pub_;
-    uint64_t session_counter_ = 0;
+    uint64_t session_counter_ = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count());
+
+    std::mutex monitor_mutex_;
+    std::array<int64_t, 2> monitor_session_{};
+    bool monitor_succeeded_ = false;
+    std::unique_ptr<ChannelInt64MultiArray> monitor_session_pub_;
+    std::unique_ptr<ChannelInt64MultiArray> monitor_success_sub_;
 
     bool request_inflight_ = false;
     double request_time_ = 0;
@@ -129,6 +139,10 @@ public:
         observation_sources_.body = std::make_shared<interface::M20HardwareInterface>();
         client_ = std::make_unique<VlaWebSocketClient>(config_.client, config_.observation, observation_sources_);
         task_result_pub_ = std::make_unique<ChannelStdMsgInt32>("/atomic_task_result", 0);
+        monitor_session_pub_ = std::make_unique<ChannelInt64MultiArray>("/vla_task_monitor/session", 0);
+        monitor_success_sub_ = std::make_unique<ChannelInt64MultiArray>(
+            [this](const std_msgs::msg::Int64MultiArray* message) { OnMonitorSuccess(message); },
+            "/vla_task_monitor/success", 0);
         
         std::cout << "[ChunkControl] configured prepared_pose=" << config_.prepared_pose.transpose()
                   << " prepare=" << kPrepareDurationS << "s"
@@ -272,6 +286,37 @@ private:
         ri_ptr_->SetJointCommand(joint_cmd_);
     }
 
+    void OnMonitorSuccess(const std_msgs::msg::Int64MultiArray* message) {
+        if (!message) return;
+        const auto& data = message->data();
+        if (data.size() != 2 || data[0] <= 0) return;
+        std::lock_guard<std::mutex> lock(monitor_mutex_);
+        if (data[0] == monitor_session_[0] && data[1] == monitor_session_[1])
+            monitor_succeeded_ = true;
+    }
+
+    void PublishMonitorSession(bool start) {
+        const auto session_id = static_cast<int64_t>(session_counter_);
+        const auto task_id = static_cast<int64_t>(*active_task_id_);
+        {
+            std::lock_guard<std::mutex> lock(monitor_mutex_);
+            monitor_session_ = start ? std::array<int64_t, 2>{session_id, task_id}
+                                     : std::array<int64_t, 2>{};
+            monitor_succeeded_ = false;
+        }
+        std_msgs::msg::Int64MultiArray message;
+        message.data() = {session_id, task_id, start ? 1 : 0};
+        std::cout <<"pubpub" << std::endl;
+        if (!monitor_session_pub_->Write(&message))
+            std::cerr << "[ChunkControl] task monitor publication failed, session="
+                      << session_counter_ << " start=" << start << std::endl;
+    }
+
+    bool MonitorSucceeded() {
+        std::lock_guard<std::mutex> lock(monitor_mutex_);
+        return monitor_succeeded_;
+    }
+
     void DisableTaskInput() {
         uc_ptr_->SetTaskRunning(false);
         uc_ptr_->SetTaskInputEnabled(false);
@@ -291,6 +336,7 @@ private:
         action_controller_->BeginSession(++session_counter_, run_time_, joint_pos_);
         client_->OpenSession(session_counter_);
         request_inflight_ = false;
+        PublishMonitorSession(true);
         std::cout << "[ChunkControl] inference session=" << session_counter_ << std::endl;
     }
 
@@ -323,7 +369,10 @@ private:
 
     void EndChunkSession() {
         uc_ptr_->SetTaskRunning(false);
-        if (chunk_infer_) client_->CloseSession();
+        if (chunk_infer_) {
+            client_->CloseSession();
+            PublishMonitorSession(false);
+        }
         action_controller_->EndSession();
         chunk_infer_ = request_inflight_ = false;
     }
@@ -359,6 +408,7 @@ private:
             return;
         }
         if (/* active_task_id_ == types::TaskId::kVlaLongTask && */
+            MonitorSucceeded() ||
             std::chrono::duration<double>(std::chrono::steady_clock::now() - task_start_time_).count() >= config_.long_task_timeout_s) {
             FinishInference(true);
             return;

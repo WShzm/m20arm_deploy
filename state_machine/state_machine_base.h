@@ -85,7 +85,6 @@ class StateMachineBase {
         ds_ptr_->InsertScopeData(1, StateBase::msfb_.GetCurrentGait());
         ds_ptr_->InsertScopeData(2, sc_ptr_->GetErrorCode());
         ds_ptr_->InsertScopeData(3, uc_ptr_->GetUserCommand()->target_gait);
-        LogRecord();
       }
     }
   }
@@ -119,10 +118,6 @@ class StateMachineBase {
     return binary;
   }
 
-  void LogRecord() {
-    state_logger.info(std::to_string(StateBase::msfb_.GetCurrentState()));
-    error_logger.info(intToBinary(sc_ptr_->GetErrorCode()));
-  }
 };
 
 #endif

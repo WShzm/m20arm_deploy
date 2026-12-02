@@ -77,13 +77,13 @@ Reset 收臂并保持；Idle 仅提供重力补偿；JointDamping 提供阻尼�
 graph LR
     Prepare[进入后抬臂] --> Ready[保持准备姿态]
     Ready -- "按 v" --> Infer[请求并执行 chunk]
-    Infer -- "定时结束 / 按 v / 故障" --> Return[保持 0.25 秒并用 3 秒回位]
+    Infer -- "检测成功 / 定时结束 / 手动中止 / 故障" --> Return[保持 0.25 秒并用 3 秒回位]
     Return --> Settle[保持准备姿态 1 秒]
     Settle --> Result[发布任务结果]
     Result --> Ready
 ```
 
-所有任务从会话启动计时，默认 65 秒后按成功结束，尚无视觉完成判定。结束后保持 0.25 秒、用 3 秒回位、再保持 1 秒并发布结果；夹爪统一以 3 rad/s 回位。随后固定保持准备姿态，不自动进入 Reset。
+所有任务从会话启动计时。收到当前会话的检测成功消息或达到设定时长（默认 65 秒）即按成功结束。结束后保持 0.25 秒、用 3 秒回位、再保持 1 秒并发布结果。夹爪统一以 3 rad/s 回位，随后保持准备姿态。
 
 ## 配置与接口
 
@@ -94,7 +94,16 @@ graph LR
 | `[execution]` | 准备姿态、chunk 超时 |
 | `[task]` | 默认任务码、执行时长、prompt |
 
-`/atomic_action_kind` 当前只保存任务 ID，仍需按 `v` 启动；接单至回位完成期间的新任务丢弃。回位后通过 `/atomic_task_result` 发布 `1` 或 `0`，人工停止和故障记为失败。服务端策略切换及任务 100 到策略 64 的映射尚未接入。
+DDS 控制模式下，在准备姿态待命时，`/atomic_action_kind` 收到任务 ID 即启动，执行中收到 `0` 则中止。接单至回位完成期间的新任务丢弃。回位后通过 `/atomic_task_result` 发布 `1` 或 `0`，人工停止和动作故障记为失败。服务端策略切换及任务 100 到策略 64 的映射尚未接入。
+
+### 任务成功检测
+
+执行端启动每次任务时发送检测会话，并直接开始 VLA 执行。需要检测时，在下发任务前于同一 DDS 域启动 `vla_task_monitor/scripts/main.py` 的会话模式，并确保模型判断的成功条件对应任务终点。
+
+| 话题 | 方向 | `std_msgs/msg/Int64MultiArray.data` |
+|---|---|---|
+| `/vla_task_monitor/session` | 执行端 → 检测端 | `[session_id, task_id, 1]` 启动，末项为 `0` 时结束检测 |
+| `/vla_task_monitor/success` | 检测端 → 执行端 | `[session_id, task_id]`，执行端校验两项后停止 VLA 并回位 |
 
 遥操和采集源码保留，当前未启用独立遥操、采集状态。
 
