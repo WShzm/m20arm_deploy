@@ -19,7 +19,7 @@ int main() {
   }
   std::cout << "State Machine Start Running" << std::endl;
   DrDDSManager::Init({0}, "eno1");
-  std::shared_ptr<StateMachineBase> fsm = std::make_shared<manipulator::ManipulatorStateMachine>(RobotName::K7, RemoteCommandType::kDDS);
+  std::shared_ptr<StateMachineBase> fsm = std::make_shared<manipulator::ManipulatorStateMachine>(RobotName::K7, RemoteCommandType::kKeyBoard);
   // std::shared_ptr<StateMachineBase> fsm = std::make_shared<qw::QWStateMachine>(RobotName::K1W, RemoteCommandType::kSkydroid);
   // std::shared_ptr<StateMachineBase> fsm = std::make_shared<qw::QWStateMachine>(RobotName::K1W, RemoteCommandType::kDDS);
   // std::shared_ptr<StateMachineBase> fsm = std::make_shared<qw_arm::QWArmStateMachine>(RobotName::M20Arm, RemoteCommandType::kKeyBoard);
