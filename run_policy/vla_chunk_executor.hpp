@@ -88,6 +88,7 @@ public:
         return result;
     }
     bool NeedsChunk() const { return session_ && !timed_out_ && actions_.size() <= size_t(config_.lead_steps); }
+    double StepSeconds() const { return config_.step_s; }
     int64_t CurrentTick() const { return tick_; }
     size_t FutureActionCount() const { return actions_.size(); }  // 包含当前步。
 private:

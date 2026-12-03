@@ -2,8 +2,7 @@
 # 频率、队列策略和运动约束固定在代码中。
 
 [client]
-# host = "10.21.31.80"
-host = "127.0.0.1"  # 本地仿真；实机联调时改回服务端地址
+host = "192.168.31.2"
 port = 8001
 request_timeout_ms = 8000  # 网络请求超时
 observation_max_age_ms = 1200  # 状态采样到推理响应返回的最大年龄
@@ -21,5 +20,5 @@ starvation_timeout_ms = 15000  # 无当前动作时，距最近成功合并的�
 
 [task]
 manual_action_code = 64
-long_task_timeout_s = 65.0  # 任务从会话启动计时，定时结束并回位后发布结果
+long_task_timeout_s = 120.0  # 任务从会话启动计时，定时结束并回位后发布结果
 prompt = "open the electrical cabinet door beyond 100 degrees and retract the gripper, rotate the black knob from horizontal to vertical and release the gripper, press the green button fully and retract the gripper, then close the electrical cabinet door and rotate the door handle to vertical"

@@ -68,6 +68,7 @@ public:
     }
     void EndSession() { executor_.ClearPlan(); }
     bool NeedsChunk() const { return executor_.NeedsChunk(); }
+    double RequestIntervalSeconds() const { return executor_.StepSeconds(); }
     int64_t CurrentTick() const { return executor_.CurrentTick(); }
     VlaAction NormalizeAction(const Eigen::Ref<const VlaAction>& measured) const {
         VlaAction action = measured;
@@ -114,7 +115,14 @@ public:
             result = Step(execution.action, measured, measured_velocity,
                           measured_torque, dt);
         } else {
-            ResetArmReference(measured);
+            // 断粮时保留最后位置参考，逐步将速度参考降为零。
+            const float safe_dt = std::clamp(dt, 5.0e-4f, 2.0e-2f);
+            const float max_velocity_delta =
+                config_.acceleration_limit * safe_dt;
+            for (int j = 0; j < 6; ++j) {
+                velocity_[j] += std::clamp(
+                    -velocity_[j], -max_velocity_delta, max_velocity_delta);
+            }
             result.position = reference_;
             result.velocity = velocity_;
             const auto command = gripper_.Update(
@@ -155,8 +163,8 @@ private:
         VlaControlResult result;
         result.status = VlaControlStatus::kFault;
 
-        if (!std::isfinite(dt) || dt < 0.f || dt > 0.05f)
-            fault_ = "控制周期异常：dt(秒)=" + std::to_string(dt) + " 允许范围=[0,0.05]";
+        if (!std::isfinite(dt))
+            fault_ = "控制周期非有限值：dt(秒)=" + std::to_string(dt);
         for (int j = 0; j < 7 && fault_.empty(); ++j) {
             if (!std::isfinite(target[j]) || !std::isfinite(measured[j]) || !std::isfinite(reference_[j]))
                 fault_ = "动作数据包含非有限值：J" + std::to_string(j + 1) +

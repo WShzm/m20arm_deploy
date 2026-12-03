@@ -65,6 +65,7 @@ private:
     std::unique_ptr<ChannelInt64MultiArray> monitor_success_sub_;
 
     bool request_inflight_ = false;
+    bool request_sent_ = false;
     double request_time_ = 0;
 
     std::shared_ptr<ArmControl> arm_ptr_;
@@ -337,6 +338,12 @@ private:
         return monitor_succeeded_;
     }
 
+    int PolicyActionCode() const {
+        return *active_task_id_ == types::TaskId::kVlaLongTask
+                   ? config_.client.action_code
+                   : static_cast<int>(*active_task_id_);
+    }
+
     void DisableTaskInput() {
         uc_ptr_->SetTaskRunning(false);
         uc_ptr_->SetTaskInputEnabled(false);
@@ -358,6 +365,7 @@ private:
                                          gripper_feedback_valid_);
         client_->OpenSession(session_counter_);
         request_inflight_ = false;
+        request_sent_ = false;
         PublishMonitorSession(true);
         std::cout << "[ChunkControl] inference session=" << session_counter_ << std::endl;
     }
@@ -444,16 +452,8 @@ private:
         }
         RequestChunk(now);
         if (control.status == VlaControlStatus::kWaiting) {
-            const VecXf hold_position = joint_cmd_.col(1);
-            VlaGripperCommand gripper;
-            gripper.position = control.position(6);
-            gripper.velocity = control.velocity(6);
-            gripper.kp = control.gripper_kp;
-            gripper.kd = control.gripper_kd;
-            gripper.feedforward_torque = control.gripper_feedforward_torque;
-            gripper.contact_hold = control.gripper_contact_hold;
-            gripper_hold_pos_ = gripper.position;
-            SendHoldCommand(hold_position, &gripper);
+            // 断粮时继续下发保留的位置参考和逐步衰减的速度参考。
+            SendInferCommand(control);
             return;
         }
         SendInferCommand(control);
@@ -463,14 +463,17 @@ private:
         if (request_inflight_ && now - request_time_ >= config_.client.request_timeout_ms / 1000.0)
             request_inflight_ = false;
         if (request_inflight_ || !action_controller_->NeedsChunk()) return;
+        if (request_sent_ &&
+            now - request_time_ < action_controller_->RequestIntervalSeconds()) return;
         VlaChunkRequest request;
         request.session_id = session_counter_;
-        request.action_code = static_cast<int>(*active_task_id_);
+        request.action_code = PolicyActionCode();
         request.control_tick = action_controller_->CurrentTick();
         request.measured = action_controller_->NormalizeAction(joint_pos_);
         request.arm_torque = joint_tau_.head<6>();
         client_->SubmitRequest(std::move(request));
         request_inflight_ = true;
+        request_sent_ = true;
         request_time_ = now;
     }
 
@@ -481,7 +484,7 @@ private:
         joint_cmd_.col(2) = cp_ptr_->arm_kd;
         joint_cmd_.col(1) = control.position;
         joint_cmd_.col(3) = control.velocity;
-        joint_cmd_.col(4).head<6>() = gravity.cwiseMax(-kGravityFfLimitNm).cwiseMin(kGravityFfLimitNm);
+        joint_cmd_.col(4).head<6>() = gravity;
         joint_cmd_(6, 0) = control.gripper_kp;
         joint_cmd_(6, 2) = control.gripper_kd;
         joint_cmd_(6, 4) = control.gripper_feedforward_torque;
