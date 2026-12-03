@@ -122,7 +122,10 @@ public:
     : StateBase(robot_name, state_name, data_ptr) {
         LoadConfig();
 
-        action_controller_ = std::make_unique<VlaActionController>(cp_ptr_->arm_joint_lower_, cp_ptr_->arm_joint_upper_, config_.step_timeout_s);
+        action_controller_ = std::make_unique<VlaActionController>(
+            cp_ptr_->arm_joint_lower_, cp_ptr_->arm_joint_upper_,
+            config_.step_timeout_s, GripperOpenPosition(),
+            GripperClosedPosition(), cp_ptr_->arm_kp(6), cp_ptr_->arm_kd(6));
 
         arm_ptr_ = data_ptr->arm_ptr;
         joint_cmd_ = MatXf::Zero(7, 5);
@@ -162,13 +165,20 @@ public:
         joint_pos_init_ = joint_pos_;
         prepare_motion_done_ = false;
 
+        gripper_feedback_valid_ = joint_pos_.size() > 6 && joint_vel_.size() > 6 &&
+            joint_tau_.size() > 6 && std::isfinite(joint_pos_(6)) &&
+            std::isfinite(joint_vel_(6)) && std::isfinite(joint_tau_(6)) &&
+            joint_pos_(6) >= GripperLowerLimit() - kLimitMargin &&
+            joint_pos_(6) <= GripperUpperLimit() + kLimitMargin;
         gripper_hold_pos_ = 0.f;
-        if (joint_pos_(6) >= GripperLowerLimit() - kLimitMargin && joint_pos_(6) <= GripperUpperLimit() + kLimitMargin) {
+        if (gripper_feedback_valid_) {
             gripper_hold_pos_ = std::clamp(joint_pos_(6), GripperLowerLimit(), GripperUpperLimit());
         } else {
             gripper_hold_pos_ = joint_pos_(6);
             std::cout << "[ChunkControl OnEnter] gripper feedback outside range; holding measured q7 instead.\n";
         }
+        action_controller_->ResetGripperFeedback(
+            run_time_, joint_pos_(6), joint_tau_(6), gripper_feedback_valid_);
 
         motion_blocked_ = !ArmJointsWithinLimits();
         if (motion_blocked_) {
@@ -252,15 +262,22 @@ private:
         return arm_ptr_->GetTorPlan();
     }
 
-    void FillGripperCommand(float pos, float vel, float kp, float kd) {
+    void FillGripperCommand(float pos, float vel, float kp, float kd,
+                            float feedforward_torque = 0.f) {
         joint_cmd_(6, 0) = kp;
         joint_cmd_(6, 1) = pos;
         joint_cmd_(6, 2) = kd;
         joint_cmd_(6, 3) = vel;
-        joint_cmd_(6, 4) = 0.f;
+        joint_cmd_(6, 4) = feedforward_torque;
     }
 
-    void SendJ2JCommand(const VecXf& start, const VecXf& goal, float duration, float t) {
+    void FillGripperCommand(const VlaGripperCommand& command) {
+        FillGripperCommand(command.position, command.velocity, command.kp,
+                           command.kd, command.feedforward_torque);
+    }
+
+    void SendJ2JCommand(const VecXf& start, const VecXf& goal, float duration,
+                        float t, const VlaGripperCommand* gripper = nullptr) {
         const Eigen::Matrix<float, 6, 1> gravity = UpdateGravityTorque();
         const float limit = kGravityFfLimitNm;
         joint_cmd_.setZero();
@@ -271,18 +288,21 @@ private:
             joint_cmd_(i, 3) = GetCubicSplineVel(start(i), 0., goal(i), 0, t, duration);
             joint_cmd_(i, 4) = std::clamp(gravity(i), -limit, limit);
         }
-        FillGripperCommand(gripper_hold_pos_, 0.f, kGripperKp, kGripperKd);
+        if (gripper) FillGripperCommand(*gripper);
+        else FillGripperCommand(gripper_hold_pos_, 0.f, kGripperKp, kGripperKd);
         ri_ptr_->SetJointCommand(joint_cmd_);
     }
 
-    void SendHoldCommand(const VecXf& position) {
+    void SendHoldCommand(const VecXf& position,
+                         const VlaGripperCommand* gripper = nullptr) {
         const Eigen::Matrix<float, 6, 1> gravity = UpdateGravityTorque();
         joint_cmd_.setZero();
         joint_cmd_.col(0) = cp_ptr_->arm_kp;
         joint_cmd_.col(1) = position;
         joint_cmd_.col(2) = cp_ptr_->arm_kd;
         joint_cmd_.col(4).segment(0, 6) = gravity;
-        FillGripperCommand(gripper_hold_pos_, 0.f, kGripperKp, kGripperKd);
+        if (gripper) FillGripperCommand(*gripper);
+        else FillGripperCommand(gripper_hold_pos_, 0.f, kGripperKp, kGripperKd);
         ri_ptr_->SetJointCommand(joint_cmd_);
     }
 
@@ -333,7 +353,9 @@ private:
         task_start_time_ = std::chrono::steady_clock::now();
         chunk_infer_ = true;
         uc_ptr_->SetTaskRunning(true);
-        action_controller_->BeginSession(++session_counter_, run_time_, joint_pos_);
+        action_controller_->BeginSession(++session_counter_, run_time_, joint_pos_,
+                                         joint_tau_,
+                                         gripper_feedback_valid_);
         client_->OpenSession(session_counter_);
         request_inflight_ = false;
         PublishMonitorSession(true);
@@ -352,7 +374,11 @@ private:
     }
 
     void RunIdle() {
-        SendHoldCommand(config_.prepared_pose);
+        const auto gripper = action_controller_->UpdateGripperTarget(
+            run_time_, config_.prepared_pose(6), joint_pos_(6), joint_vel_(6),
+            joint_tau_(6));
+        gripper_hold_pos_ = gripper.position;
+        SendHoldCommand(config_.prepared_pose, &gripper);
         const auto seq = uc_ptr_->GetUserCommand()->policy_replay_toggle_seq;
         auto task_id = uc_ptr_->TakeTaskRequest();
         if (seq != last_replay_toggle_seq_) {
@@ -381,6 +407,8 @@ private:
         task_success_ = success;
         gripper_hold_pos_ = std::clamp(joint_pos_(6), GripperLowerLimit(), GripperUpperLimit());
         EndChunkSession();
+        action_controller_->ResetGripperFeedback(
+            run_time_, joint_pos_(6), joint_tau_(6), gripper_feedback_valid_);
         returning_ = true;
         return_start_time_ = std::chrono::steady_clock::now();
         return_start_q_ = joint_pos_;
@@ -400,7 +428,8 @@ private:
         }
 
         const double now = run_time_;
-        const auto control = action_controller_->Update(now, joint_pos_, client_->TakeChunk());
+        const auto control = action_controller_->Update(
+            now, joint_pos_, joint_vel_, joint_tau_, client_->TakeChunk());
         if (control.chunk_received) request_inflight_ = false;
         if (!control.error.empty()) std::cout << "[ChunkControl] control: " << control.error << '\n';
         if (control.status == VlaControlStatus::kFault) {
@@ -416,7 +445,15 @@ private:
         RequestChunk(now);
         if (control.status == VlaControlStatus::kWaiting) {
             const VecXf hold_position = joint_cmd_.col(1);
-            SendHoldCommand(hold_position);
+            VlaGripperCommand gripper;
+            gripper.position = control.position(6);
+            gripper.velocity = control.velocity(6);
+            gripper.kp = control.gripper_kp;
+            gripper.kd = control.gripper_kd;
+            gripper.feedforward_torque = control.gripper_feedforward_torque;
+            gripper.contact_hold = control.gripper_contact_hold;
+            gripper_hold_pos_ = gripper.position;
+            SendHoldCommand(hold_position, &gripper);
             return;
         }
         SendInferCommand(control);
@@ -445,9 +482,10 @@ private:
         joint_cmd_.col(1) = control.position;
         joint_cmd_.col(3) = control.velocity;
         joint_cmd_.col(4).head<6>() = gravity.cwiseMax(-kGravityFfLimitNm).cwiseMin(kGravityFfLimitNm);
-        // 本阶段仅保留软保持，接触夹持留待后续。
-        joint_cmd_(6, 0) = kGripperKp;
-        joint_cmd_(6, 2) = kGripperKd;
+        joint_cmd_(6, 0) = control.gripper_kp;
+        joint_cmd_(6, 2) = control.gripper_kd;
+        joint_cmd_(6, 4) = control.gripper_feedforward_torque;
+        gripper_hold_pos_ = control.position(6);
         ri_ptr_->SetJointCommand(joint_cmd_);
     }
 
@@ -457,19 +495,20 @@ private:
         const float hold_s = 0.25f;
         const float settle_s = 1.f;
         const float gripper_goal = std::clamp(config_.prepared_pose(6), GripperLowerLimit(), GripperUpperLimit());
-        const float gripper_start = std::clamp(return_start_q_(6), GripperLowerLimit(), GripperUpperLimit());
-        const float gripper_speed = 3.f;
-        gripper_hold_pos_ = gripper_start + std::clamp(gripper_goal - gripper_start, -gripper_speed * t, gripper_speed * t);
+        const auto gripper = action_controller_->UpdateGripperTarget(
+            run_time_, gripper_goal, joint_pos_(6), joint_vel_(6), joint_tau_(6));
+        gripper_hold_pos_ = gripper.position;
         if (t < hold_s) {
-            SendJ2JCommand(return_start_q_, return_start_q_, kReturnDurationS, 0.f);
+            SendJ2JCommand(return_start_q_, return_start_q_, kReturnDurationS,
+                           0.f, &gripper);
             return;
         }
         if (t < hold_s + kReturnDurationS + settle_s) {
             SendJ2JCommand(return_start_q_, config_.prepared_pose, kReturnDurationS,
-                           std::min(t - hold_s, kReturnDurationS));
+                           std::min(t - hold_s, kReturnDurationS), &gripper);
             return;
         }
-        SendHoldCommand(config_.prepared_pose);
+        SendHoldCommand(config_.prepared_pose, &gripper);
         PublishTaskResult(task_success_);
         std::cout << "[ChunkControl] task=" << static_cast<int>(*active_task_id_) << " result=" << (task_success_ ? 1 : 0) << std::endl;
         active_task_id_.reset();

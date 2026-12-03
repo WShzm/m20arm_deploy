@@ -1,5 +1,6 @@
 #pragma once
 #include "vla_chunk_executor.hpp"
+#include "vla_gripper_controller.hpp"
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -10,7 +11,6 @@ namespace manipulator {
 struct VlaControlConfig {
     float velocity_limit = 1.25f;
     float acceleration_limit = 1.70f;
-    float gripper_velocity_limit = 0.8f;
     float gripper_open = -1.1868f, gripper_closed = 0.f;
 };
 enum class VlaControlStatus { 
@@ -24,6 +24,10 @@ struct VlaControlResult {
     bool chunk_accepted = false;    // 新 chunk 成功合并
     VlaAction position = VlaAction::Zero();
     VlaAction velocity = VlaAction::Zero();
+    float gripper_kp = 0.f;
+    float gripper_kd = 0.f;
+    float gripper_feedforward_torque = 0.f;
+    bool gripper_contact_hold = false;
     std::string error;
 };
 
@@ -34,18 +38,32 @@ private:
     VlaAction reference_ = VlaAction::Zero();
     VlaAction velocity_ = VlaAction::Zero();
     VlaControlConfig config_;
+    VlaDatasetMatchedGripperController gripper_;
+    float gripper_target_position_ = 0.f;
     double last_update_time_ = 0;
     std::string fault_;
 public:
-    VlaActionController(const types::VecXf& lower, const types::VecXf& upper, double step_timeout_s)
-        : executor_(lower, upper, step_timeout_s), lower_(lower), upper_(upper) {
+    VlaActionController(const types::VecXf& lower, const types::VecXf& upper,
+                        double step_timeout_s, float gripper_open,
+                        float gripper_closed, float gripper_kp, float gripper_kd)
+        : executor_(lower, upper, step_timeout_s), lower_(lower), upper_(upper),
+          gripper_(VlaGripperConfig{gripper_open, gripper_closed,
+                                    gripper_kp, gripper_kd}) {
+        config_.gripper_open = gripper_open;
+        config_.gripper_closed = gripper_closed;
         if (config_.gripper_open < lower[6] || config_.gripper_open > upper[6] ||
             config_.gripper_closed < lower[6] || config_.gripper_closed > upper[6])
             throw std::invalid_argument("VLA 夹爪限位配置无效");
     }
-    void BeginSession(uint64_t id, double now, const Eigen::Ref<const VlaAction>& measured) {
+    void BeginSession(uint64_t id, double now,
+                      const Eigen::Ref<const VlaAction>& measured,
+                      const Eigen::Ref<const VlaAction>& measured_torque,
+                      bool gripper_feedback_valid) {
         executor_.ResetPlan(id, now, NormalizeAction(measured));
-        ResetReference(measured);
+        ResetArmReference(measured);
+        gripper_.Reset(measured[6], measured_torque[6], gripper_feedback_valid);
+        gripper_target_position_ = measured[6];
+        ApplyGripperCommand(gripper_.command(), reference_, velocity_);
         last_update_time_ = now;
     }
     void EndSession() { executor_.ClearPlan(); }
@@ -58,7 +76,29 @@ public:
     }
 
     // chunk合并 插值 运动约束
-    VlaControlResult Update(double now, const Eigen::Ref<const VlaAction>& measured, const std::optional<VlaChunk>& chunk) {
+    void ResetGripperFeedback(double now, float measured_position,
+                              float measured_torque, bool feedback_valid) {
+        gripper_.Reset(measured_position, measured_torque, feedback_valid);
+        gripper_target_position_ = measured_position;
+        last_update_time_ = now;
+    }
+    VlaGripperCommand UpdateGripperTarget(double now, float target_position,
+                                           float measured_position,
+                                           float measured_velocity,
+                                           float measured_torque) {
+        float dt = static_cast<float>(now - last_update_time_);
+        last_update_time_ = now;
+        if (!std::isfinite(dt) || dt <= 0.f) dt = 1.0e-3f;
+        gripper_target_position_ = target_position;
+        return gripper_.Update(target_position, measured_position,
+                               measured_velocity, measured_torque, dt);
+    }
+
+    VlaControlResult Update(double now,
+                            const Eigen::Ref<const VlaAction>& measured,
+                            const Eigen::Ref<const VlaAction>& measured_velocity,
+                            const Eigen::Ref<const VlaAction>& measured_torque,
+                            const std::optional<VlaChunk>& chunk) {
         const float dt = static_cast<float>(now - last_update_time_);
         last_update_time_ = now;
 
@@ -71,9 +111,16 @@ public:
             result.error = execution.error.empty() ? "等待动作 chunk 超时" : execution.error;
         } else if (execution.has_action) {
             // 生成关节参考
-            result = Step(execution.action, measured, dt);
+            result = Step(execution.action, measured, measured_velocity,
+                          measured_torque, dt);
         } else {
-            ResetReference(measured);
+            ResetArmReference(measured);
+            result.position = reference_;
+            result.velocity = velocity_;
+            const auto command = gripper_.Update(
+                gripper_target_position_, measured[6], measured_velocity[6],
+                measured_torque[6], dt);
+            ApplyGripperCommand(command, result);
         }
         result.chunk_received = execution.chunk_received;
         result.chunk_accepted = execution.chunk_accepted;
@@ -81,13 +128,30 @@ public:
         return result;
     }
 private:
-    void ResetReference(const Eigen::Ref<const VlaAction>& measured) {
-        reference_ = measured;
-        velocity_.setZero();
+    void ResetArmReference(const Eigen::Ref<const VlaAction>& measured) {
+        reference_.head<6>() = measured.head<6>();
+        velocity_.head<6>().setZero();
         fault_.clear();
     }
+    static void ApplyGripperCommand(const VlaGripperCommand& command,
+                                    VlaAction& position, VlaAction& velocity) {
+        position[6] = command.position;
+        velocity[6] = command.velocity;
+    }
+    static void ApplyGripperCommand(const VlaGripperCommand& command,
+                                    VlaControlResult& result) {
+        ApplyGripperCommand(command, result.position, result.velocity);
+        result.gripper_kp = command.kp;
+        result.gripper_kd = command.kd;
+        result.gripper_feedforward_torque = command.feedforward_torque;
+        result.gripper_contact_hold = command.contact_hold;
+    }
     // 限速、限加速度、限位，转换夹爪物理位置。
-    VlaControlResult Step(const VlaAction& target, const Eigen::Ref<const VlaAction>& measured, float dt) {
+    VlaControlResult Step(const VlaAction& target,
+                          const Eigen::Ref<const VlaAction>& measured,
+                          const Eigen::Ref<const VlaAction>& measured_velocity,
+                          const Eigen::Ref<const VlaAction>& measured_torque,
+                          float dt) {
         VlaControlResult result;
         result.status = VlaControlStatus::kFault;
 
@@ -140,14 +204,15 @@ private:
             reference_[j] = std::clamp(next, lower_[j], upper_[j]);
             if (reference_[j] != next) velocity_[j] = 0.f;
         }
-        // 夹爪单独处理：1 开、0 关映射为物理弧度，再限速、限位。
-        // 夹爪不施加加速度约束或跟踪误差检查。
+        // 夹爪使用与参考工程数据采集一致的接触/保持控制。
         const float gripper = config_.gripper_closed + std::clamp(target[6], 0.f, 1.f) * (config_.gripper_open - config_.gripper_closed);
-        const float step = std::clamp(gripper - reference_[6], -config_.gripper_velocity_limit * dt, config_.gripper_velocity_limit * dt);
-        reference_[6] = std::clamp(reference_[6] + step, lower_[6], upper_[6]);
-        velocity_[6] = step / dt;
+        gripper_target_position_ = gripper;
+        const auto gripper_command = gripper_.Update(
+            gripper, measured[6], measured_velocity[6], measured_torque[6], dt);
+        ApplyGripperCommand(gripper_command, reference_, velocity_);
         result.position = reference_;
         result.velocity = velocity_;
+        ApplyGripperCommand(gripper_command, result);
         result.status = VlaControlStatus::kReady;
         return result;
     }
