@@ -168,41 +168,51 @@ private:
             return result; 
         }
 
-        // 沿用原控制积分步长范围，长周期保护使用上面的原始 dt。
-        dt = std::clamp(dt, 1.0e-3f, 0.02f);
-        Eigen::Matrix<float, 6, 1> wanted;
-        float max_speed = 0.f;
-        for (size_t j = 0; j < 6; ++j) {
-            // 目标先限位；距离相对于上一周期的命令参考计算。
-            const float goal = std::clamp(target[j], lower_[j], upper_[j]);
-            const float distance = goal - reference_[j];
-            // 取单周期到达速度与制动速度 sqrt(2ad) 的较小值，并保留方向。
-            wanted[j] = std::copysign(
-                std::min(std::abs(distance) / dt, std::sqrt(2.f * config_.acceleration_limit * std::abs(distance))), 
-                distance);
-            max_speed = std::max(max_speed, std::abs(wanted[j]));
-        }
-        // 六关节统一缩放期望速度，保留关节间的速度比例。
-        const float speed_scale = max_speed > config_.velocity_limit ? config_.velocity_limit / max_speed : 1.f;
-        const Eigen::Matrix<float, 6, 1> delta = wanted * speed_scale - velocity_.head<6>();
-        const float max_delta = delta.cwiseAbs().maxCoeff();
-        // 每周期速度变化不超过 a_max * dt，统一缩放加减速变化量。
-        const float accel_step = config_.acceleration_limit * dt;
-        const float accel_scale = max_delta > accel_step ? accel_step / max_delta : 1.f;
-        velocity_.head<6>() += delta * accel_scale;
-        // 用受限速度积分，得到本周期的位置参考。
+        // 与参考工程 coordinated-high-speed 分支一致：六轴速度和
+        // 速度增量分别按最大分量统一缩放，保持关节间的运动比例。
+        const float safe_dt = std::clamp(dt, 5.0e-4f, 2.0e-2f);
+        constexpr float kJointLimitMargin = 0.01f;
+        Eigen::Matrix<float, 6, 1> safe_target;
         for (int j = 0; j < 6; ++j) {
-            const float goal = std::clamp(target[j], lower_[j], upper_[j]);
-            const float distance = goal - reference_[j];
-            const float step = velocity_[j] * dt;
-            float next = reference_[j] + step;
-            // 到达目标或积分碰到限位时截住参考，不因数值越界退出。
-            if (step * distance >= 0.f && std::abs(step) >= std::abs(distance)) {
-                next = goal;
+            safe_target[j] = std::clamp(
+                target[j], lower_[j] + kJointLimitMargin,
+                upper_[j] - kJointLimitMargin);
+        }
+
+        const Eigen::Matrix<float, 6, 1> remaining =
+            safe_target - reference_.head<6>();
+        const Eigen::Matrix<float, 6, 1> raw_velocity = remaining / safe_dt;
+        const float raw_velocity_max = raw_velocity.cwiseAbs().maxCoeff();
+        const float velocity_scale =
+            raw_velocity_max > config_.velocity_limit
+                ? config_.velocity_limit / raw_velocity_max
+                : 1.f;
+        const Eigen::Matrix<float, 6, 1> target_velocity =
+            raw_velocity * velocity_scale;
+
+        const Eigen::Matrix<float, 6, 1> velocity_delta =
+            target_velocity - velocity_.head<6>();
+        const float max_velocity_delta = config_.acceleration_limit * safe_dt;
+        const float velocity_delta_max = velocity_delta.cwiseAbs().maxCoeff();
+        const float acceleration_scale =
+            velocity_delta_max > max_velocity_delta
+                ? max_velocity_delta / velocity_delta_max
+                : 1.f;
+        velocity_.head<6>() += velocity_delta * acceleration_scale;
+
+        for (int j = 0; j < 6; ++j) {
+            const float distance = safe_target[j] - reference_[j];
+            const float step = velocity_[j] * safe_dt;
+            if (std::abs(step) >= std::abs(distance) ||
+                step * distance <= 0.f) {
+                reference_[j] = safe_target[j];
                 velocity_[j] = 0.f;
+            } else {
+                reference_[j] = std::clamp(
+                    reference_[j] + step,
+                    lower_[j] + kJointLimitMargin,
+                    upper_[j] - kJointLimitMargin);
             }
-            reference_[j] = std::clamp(next, lower_[j], upper_[j]);
-            if (reference_[j] != next) velocity_[j] = 0.f;
         }
         // 夹爪使用与参考工程数据采集一致的接触/保持控制。
         const float gripper = config_.gripper_closed + std::clamp(target[6], 0.f, 1.f) * (config_.gripper_open - config_.gripper_closed);
