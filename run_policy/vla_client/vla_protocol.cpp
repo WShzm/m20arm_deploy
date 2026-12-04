@@ -260,6 +260,36 @@ class Reader {
     }
   }
 
+  double Number() {
+    const std::uint8_t code = Byte();
+    if (code <= 0x7f) return static_cast<double>(code);
+    if (code >= 0xe0)
+      return static_cast<double>(static_cast<std::int8_t>(code));
+    switch (code) {
+      case 0xca: {
+        const std::uint32_t bits = U32();
+        float value = 0.f;
+        std::memcpy(&value, &bits, sizeof(value));
+        return static_cast<double>(value);
+      }
+      case 0xcb: {
+        const std::uint64_t bits = U64();
+        double value = 0.0;
+        std::memcpy(&value, &bits, sizeof(value));
+        return value;
+      }
+      case 0xcc: return static_cast<double>(Byte());
+      case 0xcd: return static_cast<double>(U16());
+      case 0xce: return static_cast<double>(U32());
+      case 0xcf: return static_cast<double>(U64());
+      case 0xd0: return static_cast<double>(static_cast<std::int8_t>(Byte()));
+      case 0xd1: return static_cast<double>(static_cast<std::int16_t>(U16()));
+      case 0xd2: return static_cast<double>(static_cast<std::int32_t>(U32()));
+      case 0xd3: return static_cast<double>(static_cast<std::int64_t>(U64()));
+      default: throw VlaProtocolError("msgpack 数值类型无效");
+    }
+  }
+
   void Skip(unsigned depth = 0) {
     if (depth > 64) throw VlaProtocolError("msgpack 嵌套层数过多");
     const std::uint8_t code = Peek();
@@ -429,6 +459,25 @@ NumpyArray ReadNumpyArray(Reader& reader) {
   return result;
 }
 
+double ReadServerInferMs(Reader& reader) {
+  const std::uint32_t fields = reader.MapSize();
+  double infer_ms = 0.0;
+  bool found = false;
+  for (std::uint32_t i = 0; i < fields; ++i) {
+    const std::string key = reader.TextOrBinary();
+    if (key == "infer_ms") {
+      if (found) throw VlaProtocolError("server_timing 中存在重复的 infer_ms");
+      infer_ms = reader.Number();
+      found = true;
+    } else {
+      reader.Skip();
+    }
+  }
+  if (found && (!std::isfinite(infer_ms) || infer_ms < 0.0))
+    throw VlaProtocolError("server_timing.infer_ms 无效");
+  return infer_ms;
+}
+
 template <typename T>
 std::vector<VlaAction> ConvertActions(const NumpyArray& array) {
   if (array.shape.size() != 2 || array.shape[1] != 7) {
@@ -525,31 +574,34 @@ VlaServerInfo DecodeVlaMetadata(const std::vector<uint8_t>& payload,
     return result;
 }
 
-std::vector<VlaAction> DecodeVlaActions(const std::vector<uint8_t>& payload,
-                                      const VlaServerInfo& server) {
+VlaActionResponse DecodeVlaActions(const std::vector<uint8_t>& payload,
+                                   const VlaServerInfo& server) {
     Reader reader(payload);
     const auto fields = reader.MapSize();
     NumpyArray array;
+    VlaActionResponse result;
     bool found = false;
     for (uint32_t i = 0; i < fields; ++i) {
-        if (reader.TextOrBinary() == "actions") {
+        const std::string key = reader.TextOrBinary();
+        if (key == "actions") {
             if (found) throw VlaProtocolError("响应中存在重复的 actions 字段");
             array = ReadNumpyArray(reader);
             found = true;
+        } else if (key == "server_timing") {
+            result.server_infer_ms = ReadServerInferMs(reader);
         } else reader.Skip();
     }
     if (!reader.empty() || !found) throw VlaProtocolError("动作响应无效或缺少 actions 字段");
     if (array.shape.size() != 2 || array.shape[0] != static_cast<size_t>(server.action_horizon))
         throw VlaProtocolError("动作步数与握手声明不匹配");
-    std::vector<VlaAction> actions;
-    if (array.dtype == "<f4") actions = ConvertActions<float>(array);
-    else if (array.dtype == "<f8") actions = ConvertActions<double>(array);
+    if (array.dtype == "<f4") result.actions = ConvertActions<float>(array);
+    else if (array.dtype == "<f8") result.actions = ConvertActions<double>(array);
     else throw VlaProtocolError("不支持的动作数据类型：" + array.dtype);
-    for (auto& action : actions) {
+    for (auto& action : result.actions) {
         if (action[6] < -0.05f || action[6] > 1.05f) throw VlaProtocolError("夹爪动作超出允许范围");
         action[6] = std::clamp(action[6], 0.f, 1.f);
         if (server.invert_action_gripper) action[6] = 1.f - action[6];
     }
-    return actions;
+    return result;
 }
 }  // namespace manipulator

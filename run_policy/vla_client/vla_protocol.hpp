@@ -23,9 +23,13 @@ struct VlaServerInfo {
     bool invert_action_gripper = false;
     std::string prompt;
 };
+struct VlaActionResponse {
+    std::vector<VlaAction> actions;
+    double server_infer_ms = 0.0;
+};
 std::vector<uint8_t> EncodeVlaObservation(const VlaObservation& observation);
 VlaServerInfo DecodeVlaMetadata(const std::vector<uint8_t>& payload,
                                 int action_code, const std::string& prompt);
-std::vector<VlaAction> DecodeVlaActions(const std::vector<uint8_t>& payload,
-                                      const VlaServerInfo& server);
+VlaActionResponse DecodeVlaActions(const std::vector<uint8_t>& payload,
+                                   const VlaServerInfo& server);
 }  // namespace manipulator

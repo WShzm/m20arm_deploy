@@ -189,12 +189,17 @@ private:
                     socket_->async_write(net::buffer(bytes), [done](auto error, size_t) { done(error); });
                 }, id);
                 const auto response = Read(id);
+                result.received_at = std::chrono::steady_clock::now();
+                result.roundtrip_ms = std::chrono::duration<double, std::milli>(
+                    result.received_at - request->sampled_at).count();
                 const double age = std::chrono::duration<double>(
-                    std::chrono::steady_clock::now() - request->sampled_at).count();
+                    result.received_at - request->sampled_at).count();
                 if (!std::isfinite(age) || age < 0 || age > config_.max_observation_age_s)
                     throw std::runtime_error("VLA 观测已过期：年龄(秒)=" + std::to_string(age) +
                         " 阈值(秒)=" + std::to_string(config_.max_observation_age_s));
-                result.actions = DecodeVlaActions(response, server_);
+                auto decoded = DecodeVlaActions(response, server_);
+                result.actions = std::move(decoded.actions);
+                result.server_infer_ms = decoded.server_infer_ms;
             } catch (const VlaObservationUnavailable& error) {
                 result.error = error.what();
             } catch (const VlaProtocolError& error) {
@@ -205,7 +210,11 @@ private:
                 result.error = error.what();
                 Disconnect();
             }
-            result.received_at = std::chrono::steady_clock::now();
+            if (result.received_at == std::chrono::steady_clock::time_point{}) {
+                result.received_at = std::chrono::steady_clock::now();
+                result.roundtrip_ms = std::chrono::duration<double, std::milli>(
+                    result.received_at - request->sampled_at).count();
+            }
             const bool failed = !result.error.empty();
             if (Current(id)) mailbox_.PublishChunk(std::move(result));
             if (failed) {

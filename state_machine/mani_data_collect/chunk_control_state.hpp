@@ -436,8 +436,15 @@ private:
         }
 
         const double now = run_time_;
+        const auto chunk = client_->TakeChunk();
+        if (chunk && chunk->error.empty()) {
+            std::cout << "[VLA LATENCY] request=" << chunk->request_id
+                      << " state_to_action=" << chunk->roundtrip_ms << "ms"
+                      << " infer=" << chunk->server_infer_ms << "ms"
+                      << std::endl;
+        }
         const auto control = action_controller_->Update(
-            now, joint_pos_, joint_vel_, joint_tau_, client_->TakeChunk());
+            now, joint_pos_, joint_vel_, joint_tau_, chunk);
         if (control.chunk_received) request_inflight_ = false;
         if (!control.error.empty()) std::cout << "[ChunkControl] control: " << control.error << '\n';
         if (control.status == VlaControlStatus::kFault) {

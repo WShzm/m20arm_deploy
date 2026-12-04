@@ -15,6 +15,8 @@ struct VlaChunk {
     uint64_t request_id = 0;
     int64_t obs_control_tick = 0;
     std::chrono::steady_clock::time_point received_at{};
+    double roundtrip_ms = 0.0;
+    double server_infer_ms = 0.0;
     bool fatal_error = false;
     std::string error;
 };
