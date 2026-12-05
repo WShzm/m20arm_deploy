@@ -40,6 +40,7 @@ public:
         if(uc_ptr_->GetUserCommand()->safe_control_mode != 0){
             if (run_time_ - time_record_ >= 3.) {
                 time_record_ = run_time_;
+                uc_ptr_->GetUserCommand()->safe_control_mode = 0;
             }
             return StateName::kJointDamping;
         }else if(uc_ptr_->GetUserCommand()->target_mode == uint8_t(RobotMotionState::JointDamping)){
